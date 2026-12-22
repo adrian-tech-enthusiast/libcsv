@@ -1,0 +1,127 @@
+#ifndef TEXT_CASES_H
+#define TEXT_CASES_H
+
+#include "../include/csv.h"
+
+/**
+ * The room for the description of a text's records: more than any test needs.
+ */
+#define MAX_DESCRIPTION_LENGTH 256
+
+/**
+ * The room for a text of these tests.
+ */
+#define MAX_TEXT_LENGTH 64
+
+/**
+ * A CSV text, and what a reader finds in it.
+ */
+struct text_case {
+
+  /**
+   * What the text shows.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The delimiter and the quote, or NULL.
+   *
+   * @var const struct csv_format *format.
+   */
+  const struct csv_format *format;
+
+  /**
+   * The text. A @ stands for a zero byte.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * The number of records before the end or the refusal.
+   *
+   * @var size_t record_count.
+   */
+  size_t record_count;
+
+  /**
+   * The records, as describe_record() writes them.
+   *
+   * @var const char *expected.
+   */
+  const char *expected;
+
+  /**
+   * The reason of the refusal; empty when the text is read to its end.
+   *
+   * @var const char *error.
+   */
+  const char *error;
+};
+
+/**
+ * Records in a form that a test can compare: "1[a][b] 2[c]" is a record of two
+ * cells on line 1, and one of a single cell on line 2.
+ */
+struct description {
+
+  /**
+   * The text, which ends in a zero byte.
+   *
+   * @var char text[MAX_DESCRIPTION_LENGTH].
+   */
+  char text[MAX_DESCRIPTION_LENGTH];
+
+  /**
+   * The number of bytes used.
+   *
+   * @var size_t length.
+   */
+  size_t length;
+};
+
+/**
+ * The texts, which hold every rule of the format.
+ */
+extern const struct text_case text_cases[];
+
+/**
+ * The number of texts.
+ */
+extern const size_t text_case_count;
+
+/**
+ * Copy the text of a case, with its zero bytes in place.
+ *
+ * @param const char *text
+ *   The text, where a @ stands for a zero byte.
+ * @param char *copy
+ *   Receives the bytes; MAX_TEXT_LENGTH of them fit.
+ *
+ * @return size_t
+ *   The number of bytes.
+ */
+size_t copy_case_text(const char *text, char *copy);
+
+/**
+ * Start an empty description.
+ *
+ * @param struct description *description
+ *   The description.
+ */
+void start_description(struct description *description);
+
+/**
+ * Add a record to a description. A cell that doesn't end in a zero byte is
+ * marked with a !.
+ *
+ * @param struct description *description
+ *   The description.
+ * @param const struct csv_record *record
+ *   The record.
+ */
+void describe_record(struct description *description, const struct csv_record *record);
+
+#endif // TEXT_CASES_H
