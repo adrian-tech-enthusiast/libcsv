@@ -331,13 +331,20 @@ static int check_null_arguments(void) {
 }
 
 /**
- * Lose the file after its first record.
+ * Lose a file after its first record.
+ *
+ * @param const char *text
+ *   The text of the file. Its first block, of three bytes, holds the first
+ *   record.
+ * @param const char *place
+ *   Where the file is lost, for the names of the checks.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_read_error(void) {
-  FILE *stream = open_file("a\nb\nc\n", 6);
+static int check_lost_file(const char *text, const char *place) {
+  size_t length = strlen(text);
+  FILE *stream = open_file(text, length);
   if (stream == NULL) {
     return report_check(SUBJECT, 0, "a temporary file can't be made");
   }
@@ -353,11 +360,27 @@ static int check_read_error(void) {
   enum csv_status status = csv_read_record(reader, &record);
   const char *error = csv_reader_error(reader);
   int is_as_expected = (first_status == CSV_RECORD) && (status == CSV_FAILURE) && (record == NULL);
-  int failures = report_check(SUBJECT, is_as_expected, "the file can't be read");
+  char name[MAX_NAME_LENGTH];
+  snprintf(name, sizeof(name), "the file can't be read %s", place);
+  int failures = report_check(SUBJECT, is_as_expected, name);
   int is_reason_right = (strcmp(error, "line 2: the file can't be read") == 0);
-  failures += report_check(SUBJECT, is_reason_right, "the reason when the file can't be read");
+  snprintf(name, sizeof(name), "the reason when the file can't be read %s", place);
+  failures += report_check(SUBJECT, is_reason_right, name);
   csv_reader_destroy(reader);
   fclose(lost_stream);
+  return failures;
+}
+
+/**
+ * Lose a file in the two places where it can happen. After a whole record, a
+ * file that was cut short looks like one that ends there.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_read_error(void) {
+  int failures = check_lost_file("a\nb\nc\n", "inside a record");
+  failures += check_lost_file("ab\nc\n", "between two records");
   return failures;
 }
 
