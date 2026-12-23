@@ -1,9 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <test.h>
 #include "../src/parser.h"
 #include "parser_unit_tests.h"
-#include "report.h"
 
 /**
  * A refusal and its reason.
@@ -47,7 +47,7 @@ int run_parser_unit_tests(void) {
   for (size_t i = 0; i < case_count; i++) {
     const char *reason = csv_refusal_describe(reason_cases[i].refusal);
     int is_same = (strcmp(reason, reason_cases[i].reason) == 0);
-    failures += report_check("csv_refusal_describe()", is_same, reason_cases[i].reason);
+    failures += unit_test_report("csv_refusal_describe()", is_same, reason_cases[i].reason);
   }
   if (failures > 0) {
     printf("%d checks of the reasons for a refusal failed.\n", failures);

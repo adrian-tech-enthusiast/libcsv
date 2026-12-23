@@ -1,16 +1,10 @@
-/**
- * For pipe(), write(), close() and fdopen(): plain C has no pipes.
- */
-#define _POSIX_C_SOURCE 200809L
-
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <test.h>
 #include "../src/reader.h"
 #include "reader_unit_tests.h"
-#include "report.h"
 #include "text_cases.h"
 
 /**
@@ -77,61 +71,6 @@ static const struct limit_case limit_cases[] = {
   {6, {"the first line of a large record", NULL, "a\n\"b\nc\nd\"\n", 1, "1[a]", "line 2: the record that starts here is larger than 6 bytes"}},
   {4, {"a CR without an LF at the limit", NULL, "abcd\re", 0, "", "line 1: a CR has no LF after it"}},
 };
-
-/**
- * Open a temporary file that holds a text.
- *
- * @param const char *text
- *   The text.
- * @param size_t length
- *   The length of the text.
- *
- * @return FILE*
- *   The file, at its start; NULL when it can't be made.
- */
-static FILE *open_file(const char *text, size_t length) {
-  FILE *stream = tmpfile();
-  if (stream == NULL) {
-    return NULL;
-  }
-  size_t written_length = fwrite(text, 1, length, stream);
-  rewind(stream);
-  if (written_length != length) {
-    fclose(stream);
-    return NULL;
-  }
-  return stream;
-}
-
-/**
- * Open a pipe that gives a text, and that can't go back.
- *
- * @param const char *text
- *   The text. It is shorter than what a pipe holds, so writing it doesn't wait.
- * @param size_t length
- *   The length of the text.
- *
- * @return FILE*
- *   The end to read from; NULL when it can't be made.
- */
-static FILE *open_pipe(const char *text, size_t length) {
-  int ends[2];
-  if (pipe(ends) != 0) {
-    return NULL;
-  }
-  ssize_t written_length = write(ends[1], text, length);
-  close(ends[1]);
-  FILE *stream = fdopen(ends[0], "r");
-  if (stream == NULL) {
-    close(ends[0]);
-    return NULL;
-  }
-  if (written_length != (ssize_t)length) {
-    fclose(stream);
-    return NULL;
-  }
-  return stream;
-}
 
 /**
  * Read all the records of a reader, and compare them with the case.
@@ -226,7 +165,7 @@ static int check_texts(text_opener open_text) {
   int failures = 0;
   for (size_t i = 0; i < text_case_count; i++) {
     int is_as_expected = gives_records_in_blocks(&text_cases[i], SIZE_MAX, open_text);
-    failures += report_check(SUBJECT, is_as_expected, text_cases[i].name);
+    failures += unit_test_report(SUBJECT, is_as_expected, text_cases[i].name);
   }
   return failures;
 }
@@ -242,8 +181,8 @@ static int check_limits(void) {
   size_t case_count = sizeof(limit_cases) / sizeof(limit_cases[0]);
   for (size_t i = 0; i < case_count; i++) {
     const struct limit_case *limit = &limit_cases[i];
-    int is_as_expected = gives_records_in_blocks(&limit->text, limit->max_record_size, open_file);
-    failures += report_check(SUBJECT, is_as_expected, limit->text.name);
+    int is_as_expected = gives_records_in_blocks(&limit->text, limit->max_record_size, unit_test_open_text);
+    failures += unit_test_report(SUBJECT, is_as_expected, limit->text.name);
   }
   return failures;
 }
@@ -256,21 +195,21 @@ static int check_limits(void) {
  */
 static int check_refused_readers(void) {
   const struct csv_format format = {.delimiter = '"', .quote = '"'};
-  FILE *stream = open_file("a\n", 2);
+  FILE *stream = unit_test_open_text("a\n", 2);
   if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   struct csv_reader *reader = csv_reader_create(NULL, NULL, 1);
-  int failures = report_check("csv_reader_create()", (reader == NULL), "the stream is NULL");
+  int failures = unit_test_report("csv_reader_create()", (reader == NULL), "the stream is NULL");
   csv_reader_destroy(reader);
   reader = csv_reader_create(stream, &format, 1);
-  failures += report_check("csv_reader_create()", (reader == NULL), "the format is refused");
+  failures += unit_test_report("csv_reader_create()", (reader == NULL), "the format is refused");
   csv_reader_destroy(reader);
   reader = csv_reader_create(stream, NULL, 0);
-  failures += report_check("csv_reader_create()", (reader == NULL), "the limit is 0");
+  failures += unit_test_report("csv_reader_create()", (reader == NULL), "the limit is 0");
   csv_reader_destroy(reader);
   reader = csv_reader_create_with_block(stream, NULL, 1, 0);
-  failures += report_check("csv_reader_create()", (reader == NULL), "the block has no bytes");
+  failures += unit_test_report("csv_reader_create()", (reader == NULL), "the block has no bytes");
   csv_reader_destroy(reader);
   fclose(stream);
   return failures;
@@ -288,26 +227,26 @@ static int check_null_arguments(void) {
   enum csv_status status = csv_read_record(NULL, &record);
   const char *error = csv_reader_error(NULL);
   int is_as_expected = (status == CSV_FAILURE) && (record == NULL) && (strcmp(error, "there is no reader") == 0);
-  int failures = report_check(SUBJECT, is_as_expected, "the reader is NULL");
+  int failures = unit_test_report(SUBJECT, is_as_expected, "the reader is NULL");
 
-  FILE *stream = open_file("a\nb\n", 4);
+  FILE *stream = unit_test_open_text("a\nb\n", 4);
   if (stream == NULL) {
-    return failures + report_check(SUBJECT, 0, "a temporary file can't be made");
+    return failures + unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   status = csv_read_record(reader, NULL);
   error = csv_reader_error(reader);
   is_as_expected = (status == CSV_FAILURE) && (strcmp(error, "there is nowhere to put the record") == 0);
-  failures += report_check(SUBJECT, is_as_expected, "record_out is NULL");
+  failures += unit_test_report(SUBJECT, is_as_expected, "record_out is NULL");
   status = csv_read_record(reader, &record);
   is_as_expected = (status == CSV_FAILURE) && (record == NULL);
-  failures += report_check(SUBJECT, is_as_expected, "a call after record_out was NULL");
+  failures += unit_test_report(SUBJECT, is_as_expected, "a call after record_out was NULL");
   csv_reader_destroy(reader);
 
   // Its file is still the caller's: it can be read from its start.
   rewind(stream);
   int first_byte = fgetc(stream);
-  failures += report_check("csv_reader_destroy()", (first_byte == 'a'), "the file stays open");
+  failures += unit_test_report("csv_reader_destroy()", (first_byte == 'a'), "the file stays open");
   fclose(stream);
   return failures;
 }
@@ -326,9 +265,9 @@ static int check_null_arguments(void) {
  */
 static int check_lost_file(const char *text, const char *place) {
   size_t length = strlen(text);
-  FILE *stream = open_file(text, length);
+  FILE *stream = unit_test_open_text(text, length);
   if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   struct csv_reader *reader = csv_reader_create_with_block(stream, NULL, SIZE_MAX, 1);
   const struct csv_record *record = NULL;
@@ -337,17 +276,17 @@ static int check_lost_file(const char *text, const char *place) {
   FILE *lost_stream = freopen(NULL, "a", stream);
   if (lost_stream == NULL) {
     csv_reader_destroy(reader);
-    return report_check(SUBJECT, 0, "the file can't be opened again");
+    return unit_test_report(SUBJECT, 0, "the file can't be opened again");
   }
   enum csv_status status = csv_read_record(reader, &record);
   const char *error = csv_reader_error(reader);
   int is_as_expected = (first_status == CSV_RECORD) && (status == CSV_FAILURE) && (record == NULL);
   char name[MAX_NAME_LENGTH];
   snprintf(name, sizeof(name), "the file can't be read %s", place);
-  int failures = report_check(SUBJECT, is_as_expected, name);
+  int failures = unit_test_report(SUBJECT, is_as_expected, name);
   int is_reason_right = (strcmp(error, "line 2: the file can't be read") == 0);
   snprintf(name, sizeof(name), "the reason when the file can't be read %s", place);
-  failures += report_check(SUBJECT, is_reason_right, name);
+  failures += unit_test_report(SUBJECT, is_reason_right, name);
   csv_reader_destroy(reader);
   fclose(lost_stream);
   return failures;
@@ -369,9 +308,9 @@ static int check_read_error(void) {
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
   printf("From a file:\n");
-  int failures = check_texts(open_file);
+  int failures = check_texts(unit_test_open_text);
   printf("From a pipe:\n");
-  failures += check_texts(open_pipe);
+  failures += check_texts(unit_test_open_pipe);
   printf("With a limit:\n");
   failures += check_limits();
   failures += check_refused_readers();
