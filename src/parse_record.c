@@ -1,5 +1,5 @@
 #include <stdint.h>
-#include <stdlib.h>
+#include <allocator.h>
 #include "format.h"
 #include "parser.h"
 
@@ -33,11 +33,15 @@ static int parse_whole_text(struct csv_parser *parser, const char *text, size_t 
 
 /** {@inheritdoc} */
 struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format) {
-  struct csv_format checked_format;
-  if ((text == NULL) || (csv_format_check(format, &checked_format) != 0)) {
+  if (text == NULL) {
     return NULL;
   }
-  struct csv_record *record = malloc(sizeof(struct csv_record));
+  struct csv_format checked_format;
+  int format_status = csv_format_check(format, &checked_format);
+  if (format_status != 0) {
+    return NULL;
+  }
+  struct csv_record *record = allocator_allocate(1, sizeof(struct csv_record));
   if (record == NULL) {
     return NULL;
   }
@@ -46,7 +50,7 @@ struct csv_record *csv_parse_record(const char *text, size_t length, const struc
   csv_parser_init(&parser, &checked_format, SIZE_MAX);
   if (parse_whole_text(&parser, text, length) != 0) {
     csv_parser_clear(&parser);
-    free(record);
+    allocator_free(record);
     return NULL;
   }
   // The caller's record takes over the parser's three blocks.

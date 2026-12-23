@@ -1,6 +1,9 @@
-#include <stdlib.h>
+#include <stdint.h>
+#include <allocator.h>
 #include "format.h"
 #include "reader.h"
+
+_Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
 
 /**
  * The number of bytes to read at a time: a few pages of memory, so that a large
@@ -102,22 +105,23 @@ static void write_error(struct csv_reader *reader) {
 
 /** {@inheritdoc} */
 struct csv_reader *csv_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size) {
+  if ((stream == NULL) || (max_record_size == 0) || (block_size == 0)) {
+    return NULL;
+  }
   struct csv_format checked_format;
-  if ((stream == NULL) || (csv_format_check(format, &checked_format) != 0)) {
+  int format_status = csv_format_check(format, &checked_format);
+  if (format_status != 0) {
     return NULL;
   }
-  if ((max_record_size == 0) || (block_size == 0)) {
-    return NULL;
-  }
-  struct csv_reader *reader = malloc(sizeof(struct csv_reader));
+  struct csv_reader *reader = allocator_allocate(1, sizeof(struct csv_reader));
   if (reader == NULL) {
     return NULL;
   }
   // The first block holds as many bytes as the byte-order mark has.
   size_t capacity = (block_size < CSV_BYTE_ORDER_MARK_LENGTH) ? CSV_BYTE_ORDER_MARK_LENGTH : block_size;
-  reader->block = malloc(capacity);
+  reader->block = allocator_allocate(capacity, sizeof(char));
   if (reader->block == NULL) {
-    free(reader);
+    allocator_free(reader);
     return NULL;
   }
   reader->stream = stream;
@@ -183,6 +187,6 @@ void csv_reader_destroy(struct csv_reader *reader) {
     return;
   }
   csv_parser_clear(&reader->parser);
-  free(reader->block);
-  free(reader);
+  allocator_free(reader->block);
+  allocator_free(reader);
 }
