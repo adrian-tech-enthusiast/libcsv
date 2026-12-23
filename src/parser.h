@@ -9,6 +9,7 @@
 #ifndef PARSER_H
 #define PARSER_H
 
+#include <state_machine.h>
 #include "record.h"
 
 /**
@@ -50,6 +51,68 @@ enum csv_parser_state {
    * The number of states.
    */
   CSV_STATE_COUNT
+};
+
+/**
+ * What a byte means outside a quoted cell.
+ */
+enum csv_byte_kind {
+
+  /**
+   * The delimiter.
+   */
+  CSV_KIND_DELIMITER,
+
+  /**
+   * The quote.
+   */
+  CSV_KIND_QUOTE,
+
+  /**
+   * A CR.
+   */
+  CSV_KIND_CARRIAGE_RETURN,
+
+  /**
+   * An LF.
+   */
+  CSV_KIND_LINE_FEED,
+
+  /**
+   * Any other byte.
+   */
+  CSV_KIND_TEXT,
+
+  /**
+   * The number of kinds.
+   */
+  CSV_KIND_COUNT
+};
+
+/**
+ * What the parser does with a byte that it takes.
+ */
+enum csv_byte_action {
+
+  /**
+   * Add it to the cell.
+   */
+  CSV_ACTION_ADD = 1,
+
+  /**
+   * End the cell. The byte is in none.
+   */
+  CSV_ACTION_END_CELL,
+
+  /**
+   * Remember the line of an opening quote.
+   */
+  CSV_ACTION_OPEN_QUOTE,
+
+  /**
+   * Nothing but go to the next state.
+   */
+  CSV_ACTION_SKIP
 };
 
 /**
@@ -125,9 +188,22 @@ enum csv_parser_result {
 };
 
 /**
+ * The parser's rules as a state machine: its events are the kinds of a byte, and its
+ * actions are what the parser does with one.
+ */
+extern const struct state_machine csv_machine;
+
+/**
  * The parser of one text.
  */
 struct csv_parser {
+
+  /**
+   * The rules: csv_machine, but for a test that changes one of them.
+   *
+   * @var const struct state_machine *machine.
+   */
+  const struct state_machine *machine;
 
   /**
    * The delimiter and the quote.

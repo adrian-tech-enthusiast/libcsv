@@ -2,9 +2,9 @@
  * @file csv.h
  * @brief Read and write the records of CSV files.
  *
- * @see RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV)
- *   Files (2005), section 2: https://www.rfc-editor.org/rfc/rfc4180
- *   README.md lists where the library differs from its seven rules.
+ * @see https://www.rfc-editor.org/rfc/rfc4180
+ *   RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files
+ *   (2005), section 2. README.md lists where the library differs from its seven rules.
  */
 #ifndef CSV_H
 #define CSV_H

@@ -1,95 +1,8 @@
 #include "parser.h"
 
 /**
- * What a byte means outside a quoted cell.
- */
-enum byte_kind {
-
-  /**
-   * The delimiter.
-   */
-  KIND_DELIMITER,
-
-  /**
-   * The quote.
-   */
-  KIND_QUOTE,
-
-  /**
-   * A CR.
-   */
-  KIND_CARRIAGE_RETURN,
-
-  /**
-   * An LF.
-   */
-  KIND_LINE_FEED,
-
-  /**
-   * Any other byte.
-   */
-  KIND_TEXT,
-
-  /**
-   * The number of kinds.
-   */
-  KIND_COUNT
-};
-
-/**
- * What the parser does with a byte.
- */
-enum byte_action {
-
-  /**
-   * Add it to the cell.
-   */
-  ACTION_ADD,
-
-  /**
-   * End the cell. The byte is in none.
-   */
-  ACTION_END_CELL,
-
-  /**
-   * Remember the line of an opening quote.
-   */
-  ACTION_OPEN_QUOTE,
-
-  /**
-   * Nothing but go to the next state.
-   */
-  ACTION_SKIP,
-
-  /**
-   * Refuse the text.
-   */
-  ACTION_REFUSE
-};
-
-/**
- * One step of the parser.
- */
-struct transition {
-
-  /**
-   * What to do with the byte.
-   *
-   * @var enum byte_action action.
-   */
-  enum byte_action action;
-
-  /**
-   * The state after it. CSV_STATE_RECORD_START means that the record is
-   * complete.
-   *
-   * @var enum csv_parser_state next_state.
-   */
-  enum csv_parser_state next_state;
-};
-
-/**
- * The quoting rules of CSV: what each kind of byte does in each state.
+ * The quoting rules of CSV: what each kind of byte does in each state. The next
+ * state CSV_STATE_RECORD_START means that the record is complete.
  *
  * The numbers are the rules of RFC 4180, section 2. A record ends at a CRLF (1), or
  * at an LF alone, which the RFC doesn't have. Delimiters stand between the cells (4).
@@ -97,49 +10,57 @@ struct transition {
  * are text (6), and two quotes are one (7). A quote later in a cell without quotes is
  * text, where rule 5 allows none.
  */
-static const struct transition transitions[CSV_STATE_COUNT][KIND_COUNT] = {
+static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KIND_COUNT] = {
   [CSV_STATE_RECORD_START] = {
-    [KIND_DELIMITER] = {ACTION_END_CELL, CSV_STATE_CELL_START},
-    [KIND_QUOTE] = {ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
-    [KIND_CARRIAGE_RETURN] = {ACTION_SKIP, CSV_STATE_LINE_END},
-    [KIND_LINE_FEED] = {ACTION_SKIP, CSV_STATE_RECORD_START},
-    [KIND_TEXT] = {ACTION_ADD, CSV_STATE_PLAIN},
+    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
+    [CSV_KIND_QUOTE] = {CSV_ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
+    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_SKIP, CSV_STATE_LINE_END},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_SKIP, CSV_STATE_RECORD_START},
+    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
   },
   [CSV_STATE_CELL_START] = {
-    [KIND_DELIMITER] = {ACTION_END_CELL, CSV_STATE_CELL_START},
-    [KIND_QUOTE] = {ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
-    [KIND_CARRIAGE_RETURN] = {ACTION_END_CELL, CSV_STATE_LINE_END},
-    [KIND_LINE_FEED] = {ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [KIND_TEXT] = {ACTION_ADD, CSV_STATE_PLAIN},
+    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
+    [CSV_KIND_QUOTE] = {CSV_ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
+    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
+    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
   },
   [CSV_STATE_PLAIN] = {
-    [KIND_DELIMITER] = {ACTION_END_CELL, CSV_STATE_CELL_START},
-    [KIND_QUOTE] = {ACTION_ADD, CSV_STATE_PLAIN},
-    [KIND_CARRIAGE_RETURN] = {ACTION_END_CELL, CSV_STATE_LINE_END},
-    [KIND_LINE_FEED] = {ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [KIND_TEXT] = {ACTION_ADD, CSV_STATE_PLAIN},
+    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
+    [CSV_KIND_QUOTE] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
+    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
+    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
   },
   [CSV_STATE_QUOTED] = {
-    [KIND_DELIMITER] = {ACTION_ADD, CSV_STATE_QUOTED},
-    [KIND_QUOTE] = {ACTION_SKIP, CSV_STATE_QUOTE_SEEN},
-    [KIND_CARRIAGE_RETURN] = {ACTION_ADD, CSV_STATE_QUOTED},
-    [KIND_LINE_FEED] = {ACTION_ADD, CSV_STATE_QUOTED},
-    [KIND_TEXT] = {ACTION_ADD, CSV_STATE_QUOTED},
+    [CSV_KIND_DELIMITER] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
+    [CSV_KIND_QUOTE] = {CSV_ACTION_SKIP, CSV_STATE_QUOTE_SEEN},
+    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
+    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
   },
   [CSV_STATE_QUOTE_SEEN] = {
-    [KIND_DELIMITER] = {ACTION_END_CELL, CSV_STATE_CELL_START},
-    [KIND_QUOTE] = {ACTION_ADD, CSV_STATE_QUOTED},
-    [KIND_CARRIAGE_RETURN] = {ACTION_END_CELL, CSV_STATE_LINE_END},
-    [KIND_LINE_FEED] = {ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [KIND_TEXT] = {ACTION_REFUSE, CSV_STATE_QUOTE_SEEN},
+    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
+    [CSV_KIND_QUOTE] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
+    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
+    [CSV_KIND_TEXT] = {STATE_MACHINE_REFUSED, 0},
   },
   [CSV_STATE_LINE_END] = {
-    [KIND_DELIMITER] = {ACTION_REFUSE, CSV_STATE_LINE_END},
-    [KIND_QUOTE] = {ACTION_REFUSE, CSV_STATE_LINE_END},
-    [KIND_CARRIAGE_RETURN] = {ACTION_REFUSE, CSV_STATE_LINE_END},
-    [KIND_LINE_FEED] = {ACTION_SKIP, CSV_STATE_RECORD_START},
-    [KIND_TEXT] = {ACTION_REFUSE, CSV_STATE_LINE_END},
+    [CSV_KIND_DELIMITER] = {STATE_MACHINE_REFUSED, 0},
+    [CSV_KIND_QUOTE] = {STATE_MACHINE_REFUSED, 0},
+    [CSV_KIND_CARRIAGE_RETURN] = {STATE_MACHINE_REFUSED, 0},
+    [CSV_KIND_LINE_FEED] = {CSV_ACTION_SKIP, CSV_STATE_RECORD_START},
+    [CSV_KIND_TEXT] = {STATE_MACHINE_REFUSED, 0},
   },
+};
+
+/** {@inheritdoc} */
+const struct state_machine csv_machine = {
+  .table = &transitions,
+  .state_count = CSV_STATE_COUNT,
+  .event_count = CSV_KIND_COUNT,
+  .last_action = CSV_ACTION_SKIP,
 };
 
 /**
@@ -150,23 +71,23 @@ static const struct transition transitions[CSV_STATE_COUNT][KIND_COUNT] = {
  * @param const struct csv_format *format
  *   The delimiter and the quote.
  *
- * @return enum byte_kind
+ * @return enum csv_byte_kind
  *   Its kind.
  */
-static enum byte_kind find_kind(char byte, const struct csv_format *format) {
+static enum csv_byte_kind find_kind(char byte, const struct csv_format *format) {
   if (byte == format->delimiter) {
-    return KIND_DELIMITER;
+    return CSV_KIND_DELIMITER;
   }
   if (byte == format->quote) {
-    return KIND_QUOTE;
+    return CSV_KIND_QUOTE;
   }
   if (byte == '\r') {
-    return KIND_CARRIAGE_RETURN;
+    return CSV_KIND_CARRIAGE_RETURN;
   }
   if (byte == '\n') {
-    return KIND_LINE_FEED;
+    return CSV_KIND_LINE_FEED;
   }
-  return KIND_TEXT;
+  return CSV_KIND_TEXT;
 }
 
 /**
@@ -174,22 +95,22 @@ static enum byte_kind find_kind(char byte, const struct csv_format *format) {
  *
  * @param struct csv_parser *parser
  *   The parser.
- * @param enum byte_action action
- *   What to do; not ACTION_REFUSE.
+ * @param enum csv_byte_action action
+ *   What to do.
  * @param char byte
  *   The byte.
  *
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-static int apply_action(struct csv_parser *parser, enum byte_action action, char byte) {
-  if (action == ACTION_ADD) {
+static int apply_action(struct csv_parser *parser, enum csv_byte_action action, char byte) {
+  if (action == CSV_ACTION_ADD) {
     return csv_record_builder_add_byte(&parser->builder, byte);
   }
-  if (action == ACTION_END_CELL) {
+  if (action == CSV_ACTION_END_CELL) {
     return csv_record_builder_end_cell(&parser->builder);
   }
-  if (action == ACTION_OPEN_QUOTE) {
+  if (action == CSV_ACTION_OPEN_QUOTE) {
     parser->quote_line_number = parser->line_number;
   }
   return 0;
@@ -210,15 +131,15 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
   if (byte == '\0') {
     return csv_parser_refuse(parser, CSV_REFUSAL_ZERO_BYTE, parser->line_number);
   }
-  enum byte_kind kind = find_kind(byte, &parser->format);
-  const struct transition *transition = &transitions[parser->state][kind];
-  if (transition->action == ACTION_REFUSE) {
+  enum csv_byte_kind kind = find_kind(byte, &parser->format);
+  const struct state_machine_transition *transition = state_machine_find(parser->machine, (int)parser->state, (int)kind);
+  if (transition == NULL) {
     enum csv_refusal refusal = (parser->state == CSV_STATE_LINE_END) ? CSV_REFUSAL_LONE_CR : CSV_REFUSAL_TEXT_AFTER_QUOTE;
     return csv_parser_refuse(parser, refusal, parser->line_number);
   }
 
   // The line break after a record isn't a part of it.
-  enum csv_parser_state next_state = transition->next_state;
+  enum csv_parser_state next_state = (enum csv_parser_state)transition->next_state;
   int is_line_break = (next_state == CSV_STATE_LINE_END) || (next_state == CSV_STATE_RECORD_START);
   if (is_line_break == 0) {
     if (parser->record_size == parser->max_record_size) {
@@ -227,7 +148,7 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
     parser->record_size++;
   }
 
-  if (apply_action(parser, transition->action, byte) != 0) {
+  if (apply_action(parser, (enum csv_byte_action)transition->action, byte) != 0) {
     return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
   if (byte == '\n') {
@@ -243,6 +164,7 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
 
 /** {@inheritdoc} */
 void csv_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
+  parser->machine = &csv_machine;
   parser->format = *format;
   parser->max_record_size = max_record_size;
   parser->line_number = 1;

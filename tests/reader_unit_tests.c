@@ -43,6 +43,50 @@ struct limit_case {
 };
 
 /**
+ * Another action in one entry of the parser's table.
+ */
+struct quiet_change {
+
+  /**
+   * The state of the entry.
+   *
+   * @var enum csv_parser_state state.
+   */
+  enum csv_parser_state state;
+
+  /**
+   * Its kind of byte.
+   *
+   * @var enum csv_byte_kind kind.
+   */
+  enum csv_byte_kind kind;
+
+  /**
+   * What the entry does with the byte after the change.
+   *
+   * @var enum csv_byte_action action.
+   */
+  enum csv_byte_action action;
+};
+
+/**
+ * The changes that no caller can see. All are about a line break that is skipped,
+ * because it is in no cell.
+ *
+ * Added to a cell, it is in none that ends: the record ends here, or an LF has to
+ * follow. Taken as an opening quote, it leaves its line as the one to name for a quote
+ * that never closes. But such a quote comes later, and leaves its own line.
+ */
+static const struct quiet_change quiet_changes[] = {
+  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, CSV_ACTION_ADD},
+  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, CSV_ACTION_OPEN_QUOTE},
+  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, CSV_ACTION_ADD},
+  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, CSV_ACTION_OPEN_QUOTE},
+  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, CSV_ACTION_ADD},
+  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, CSV_ACTION_OPEN_QUOTE},
+};
+
+/**
  * The sizes of the blocks that each text is read in. The small ones end a block
  * at every place of a record; the last one is the size that programs get.
  */
@@ -188,6 +232,85 @@ static int check_limits(void) {
 }
 
 /**
+ * Read every text of the shared table with another table of the parser.
+ *
+ * @param const struct state_machine *machine
+ *   The parser's machine.
+ *
+ * @return size_t
+ *   The number of texts that give what is expected, up to the first that doesn't.
+ */
+static size_t count_right_texts(const struct state_machine *machine) {
+  size_t right_count = 0;
+  int is_right = 1;
+  while ((right_count < text_case_count) && (is_right == 1)) {
+    const struct text_case *text_case = &text_cases[right_count];
+    char text[MAX_TEXT_LENGTH];
+    size_t length = copy_case_text(text_case->text, text);
+    FILE *stream = unit_test_open_text(text, length);
+    struct csv_reader *reader = csv_reader_create(stream, text_case->format, SIZE_MAX);
+    if (reader == NULL) {
+      printf("The text can't be opened.\n");
+      return 0;
+    }
+    reader->parser.machine = machine;
+    is_right = gives_records(reader, text_case);
+    csv_reader_destroy(reader);
+    fclose(stream);
+    right_count += (size_t)is_right;
+  }
+  return right_count;
+}
+
+/**
+ * Tell whether a change of the table is one that no caller can see.
+ *
+ * @param const struct state_machine_change *change
+ *   The change.
+ *
+ * @return int
+ *   1 when it is in the list; otherwise 0.
+ */
+static int is_quiet(const struct state_machine_change *change) {
+  size_t quiet_count = sizeof(quiet_changes) / sizeof(quiet_changes[0]);
+  for (size_t i = 0; i < quiet_count; i++) {
+    const struct quiet_change *quiet = &quiet_changes[i];
+    if ((change->state == (int)quiet->state) && (change->event == (int)quiet->kind) && (change->transition.action == (int)quiet->action)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Change each entry of the parser's table in every way, and see whether the texts
+ * notice it.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_changed_tables(void) {
+  size_t right_count = count_right_texts(&csv_machine);
+  int failures = unit_test_report("csv_machine", (right_count == text_case_count), "every text, with the table as it is");
+  struct state_machine_transition room[CSV_STATE_COUNT * CSV_KIND_COUNT];
+  size_t change_count = state_machine_count_changes(&csv_machine);
+  size_t wrong_count = 0;
+  for (size_t i = 0; i < change_count; i++) {
+    struct state_machine_change change;
+    if (state_machine_make_change(&csv_machine, i, room, sizeof(room) / sizeof(room[0]), &change) != 0) {
+      return failures + unit_test_report("csv_machine", 0, "a change can't be made");
+    }
+    int is_noticed = (count_right_texts(&change.machine) < text_case_count);
+    if (is_noticed == is_quiet(&change)) {
+      printf("State %d, kind %d, action %d, next state %d: noticed %d.\n", change.state, change.event, change.transition.action, change.transition.next_state, is_noticed);
+      wrong_count++;
+    }
+  }
+  failures += unit_test_report("csv_machine", (change_count > 0) && (wrong_count == 0), "the texts notice each change of an entry that a caller can see");
+  return failures;
+}
+
+/**
  * Check the arguments that csv_reader_create() refuses.
  *
  * @return int
@@ -313,6 +436,8 @@ int run_reader_unit_tests(void) {
   failures += check_texts(unit_test_open_pipe);
   printf("With a limit:\n");
   failures += check_limits();
+  printf("With another table:\n");
+  failures += check_changed_tables();
   failures += check_refused_readers();
   failures += check_null_arguments();
   failures += check_read_error();
