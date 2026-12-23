@@ -1,6 +1,6 @@
 /**
  * @file csv.h
- * @brief Write the records of CSV files.
+ * @brief Read and write the records of CSV files.
  */
 #ifndef CSV_H
 #define CSV_H
@@ -32,6 +32,77 @@ struct csv_format {
 };
 
 /**
+ * One record: the cells of one row.
+ *
+ * An empty line is a record with no cells; its fields and lengths may be NULL.
+ */
+struct csv_record {
+
+  /**
+   * The cells, field_count of them. Each one ends in a zero byte, and holds
+   * none inside.
+   *
+   * @var const char **fields.
+   */
+  const char **fields;
+
+  /**
+   * The length of each cell, its zero byte not counted.
+   *
+   * @var size_t *lengths.
+   */
+  size_t *lengths;
+
+  /**
+   * The number of cells.
+   *
+   * @var size_t field_count.
+   */
+  size_t field_count;
+
+  /**
+   * The line that the record starts on, from 1. A line break inside a quoted
+   * cell counts as a line too.
+   *
+   * @var size_t line_number.
+   */
+  size_t line_number;
+
+  /**
+   * The block that holds the text of every cell; fields points into it.
+   *
+   * @var char *text.
+   */
+  char *text;
+};
+
+/**
+ * What csv_read_record() found.
+ */
+enum csv_status {
+
+  /**
+   * A record.
+   */
+  CSV_RECORD,
+
+  /**
+   * The end of the file: every record was read.
+   */
+  CSV_END,
+
+  /**
+   * A refusal; csv_reader_error() says why.
+   */
+  CSV_FAILURE
+};
+
+/**
+ * Reads the records of one open file, one after another.
+ */
+struct csv_reader;
+
+/**
  * Write one record, and end its line with an LF.
  *
  * A cell is quoted only when it holds the delimiter, a quote, a CR or an LF, or
@@ -53,5 +124,89 @@ struct csv_format {
  *   refused, with nothing written; 1 when a write fails.
  */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count);
+
+/**
+ * Create a reader over an open file.
+ *
+ * @param FILE *stream
+ *   The file, at its start. The caller opens and closes it, and doesn't read
+ *   from it while the reader is in use: the reader is ahead of its records.
+ * @param const struct csv_format *format
+ *   The delimiter and the quote, or NULL.
+ * @param size_t max_record_size
+ *   The most bytes a record may take in the file, its quotes and delimiters
+ *   included and the line break after it not; at least 1.
+ *
+ * @return struct csv_reader*
+ *   The reader, which csv_reader_destroy() frees; NULL when an argument is
+ *   refused or there is no memory left.
+ */
+struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
+
+/**
+ * Read the next record.
+ *
+ * After CSV_END or CSV_FAILURE, every later call gives the same answer. A NULL
+ * record_out is a failure like any other.
+ *
+ * @param struct csv_reader *reader
+ *   The reader.
+ * @param const struct csv_record **record_out
+ *   Receives the record, or NULL when there is none. The reader owns it, and it
+ *   is valid until the next call.
+ *
+ * @return enum csv_status
+ *   CSV_RECORD, CSV_END or CSV_FAILURE.
+ */
+enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_record **record_out);
+
+/**
+ * Tell why the reader refused the file.
+ *
+ * @param const struct csv_reader *reader
+ *   The reader.
+ *
+ * @return const char*
+ *   The reason with its line, such as "line 3: it holds a zero byte", for the
+ *   caller to put into a message of its own; an empty text when nothing was
+ *   refused. The reader owns it.
+ */
+const char *csv_reader_error(const struct csv_reader *reader);
+
+/**
+ * Free a reader and the record it holds. The file stays open.
+ *
+ * @param struct csv_reader *reader
+ *   The reader; NULL does nothing.
+ */
+void csv_reader_destroy(struct csv_reader *reader);
+
+/**
+ * Read one record from a text.
+ *
+ * The rules are those of csv_read_record(), and the text holds one record: any
+ * text after it is refused. An empty text is an empty line.
+ *
+ * @param const char *text
+ *   The text. It needs no zero byte at its end.
+ * @param size_t length
+ *   The length of the text.
+ * @param const struct csv_format *format
+ *   The delimiter and the quote, or NULL.
+ *
+ * @return struct csv_record*
+ *   The record, which csv_record_destroy() frees; NULL when an argument or the
+ *   text is refused, or there is no memory left.
+ */
+struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format);
+
+/**
+ * Free a record that csv_parse_record() gave.
+ *
+ * @param struct csv_record *record
+ *   The record; NULL does nothing. A record from csv_read_record() is the
+ *   reader's, and isn't freed here.
+ */
+void csv_record_destroy(struct csv_record *record);
 
 #endif // CSV_H

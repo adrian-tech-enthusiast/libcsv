@@ -1,14 +1,23 @@
 # libcsv
 
-A C library that writes CSV files that other programs read back as they were: a cell with a comma,
-a quote or a line break is quoted, and every other cell is written as it is.
+A C library that reads and writes CSV files. You call one function per record and get its cells, or
+the reason why the file is wrong. What you write, other programs read back as it was.
 
 ## Features
 
+- **One record at a time:** `csv_read_record()` gives the next record of a file, and
+  `csv_parse_record()` reads one from a text. They do the job of PHP's `fgetcsv()` and
+  `str_getcsv()`.
+- **All of RFC 4180:** delimiters, line breaks and doubled quotes inside quotes. Lines end with an
+  LF or a CRLF, the last one also with nothing, and a UTF-8 byte-order mark at the start is dropped.
+- **Nothing skipped in silence:** a quote that never closes, text after a closing quote, a zero
+  byte, or a record over your limit ends the reading with a reason that names the line.
+- **Large files:** a file is read in blocks, and the memory follows the longest record, not the
+  file.
 - **Quotes only where they are needed:** `csv_write_record()` writes one record, and quotes a cell
   when it would read back as something else. It does the job of PHP's `fputcsv()`.
 - **Your format:** a comma and a double quote by default, or a semicolon, a tab or any other ASCII
-  character.
+  character but a line break and a zero byte.
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
 - **No dependencies:** plain C11 and its standard library.
@@ -30,6 +39,77 @@ sudo ldconfig
 ```
 
 ## Usage
+
+### Example: read a table
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <csv.h>
+
+int main(void) {
+  // NULL is a comma and a double quote. A record may take 65,536 bytes.
+  struct csv_reader *reader = csv_reader_create(stdin, NULL, 65536);
+  if (reader == NULL) {
+    fprintf(stderr, "Error: there is no memory left.\n");
+    return EXIT_FAILURE;
+  }
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  while (status == CSV_RECORD) {
+    printf("Line %zu:", record->line_number);
+    for (size_t i = 0; i < record->field_count; i++) {
+      printf(" [%s]", record->fields[i]);
+    }
+    printf("\n");
+    status = csv_read_record(reader, &record);
+  }
+  if (status == CSV_FAILURE) {
+    fprintf(stderr, "Error: %s.\n", csv_reader_error(reader));
+  }
+  csv_reader_destroy(reader);
+  return (status == CSV_END) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+Give it this file with `./my_program < cities.csv`:
+
+```
+city,country,note
+Quito,Ecuador,"high, and ""always spring"""
+Lima,Peru,"by
+the sea"
+Cusco,"Peru
+```
+
+It prints the records before the mistake, and then the reason:
+
+```
+Line 1: [city] [country] [note]
+Line 2: [Quito] [Ecuador] [high, and "always spring"]
+Line 3: [Lima] [Peru] [by
+the sea]
+Error: line 5: the quote that opens here never closes.
+```
+
+- **A record is valid until the next call.** The reader uses its memory again, so copy what you
+  keep.
+- **An empty line is a record with no cells.** Rows may have different lengths: how many cells a row
+  must have is your program's rule.
+- **The limit** counts the bytes of a record in the file, its quotes and delimiters too. Pass
+  `SIZE_MAX` for no limit.
+
+To read one record that is in memory already:
+
+```c
+struct csv_record *point = csv_parse_record("3.5,\"4,5\"", 9, NULL);
+if (point != NULL) {
+  printf("%s and %s\n", point->fields[0], point->fields[1]);
+}
+csv_record_destroy(point);
+```
+
+It gives NULL when the text is wrong, holds more than one record, or there is no memory left.
 
 ### Example: write a table
 
@@ -84,6 +164,10 @@ Each function is described in [`include/csv.h`](include/csv.h):
 
 | Function | What it does |
 |---|---|
+| `csv_reader_create()`, `csv_reader_destroy()` | make a reader over an open file, and free it |
+| `csv_read_record()` | gives the next record of the file |
+| `csv_reader_error()` | says why the file was refused, and on which line |
+| `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | `csv_write_record()` | writes one record, and ends its line |
 
 ## Contributing

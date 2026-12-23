@@ -32,4 +32,17 @@
  */
 int csv_format_check(const struct csv_format *format, struct csv_format *checked_format);
 
+/**
+ * Give the length of the byte-order mark that a text starts with.
+ *
+ * @param const char *text
+ *   The text. It needs no zero byte at its end.
+ * @param size_t length
+ *   The length of the text.
+ *
+ * @return size_t
+ *   CSV_BYTE_ORDER_MARK_LENGTH, or 0 when the text doesn't start with the mark.
+ */
+size_t csv_format_mark_length(const char *text, size_t length);
+
 #endif // FORMAT_H

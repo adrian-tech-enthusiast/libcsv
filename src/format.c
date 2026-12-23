@@ -1,3 +1,4 @@
+#include <string.h>
 #include "format.h"
 
 /**
@@ -44,4 +45,15 @@ int csv_format_check(const struct csv_format *format, struct csv_format *checked
   }
   *checked_format = *format;
   return 0;
+}
+
+/** {@inheritdoc} */
+size_t csv_format_mark_length(const char *text, size_t length) {
+  if (length < CSV_BYTE_ORDER_MARK_LENGTH) {
+    return 0;
+  }
+  if (memcmp(text, CSV_BYTE_ORDER_MARK, CSV_BYTE_ORDER_MARK_LENGTH) != 0) {
+    return 0;
+  }
+  return CSV_BYTE_ORDER_MARK_LENGTH;
 }

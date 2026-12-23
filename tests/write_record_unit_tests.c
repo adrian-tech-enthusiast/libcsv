@@ -2,7 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/csv.h"
+#include "report.h"
 #include "write_record_unit_tests.h"
+
+/**
+ * The function that these tests check.
+ */
+#define SUBJECT "csv_write_record()"
 
 /**
  * The most cells in a record of these tests.
@@ -111,6 +117,11 @@ static const struct csv_format semicolon_format = {.delimiter = ';', .quote = '"
 static const struct csv_format tab_format = {.delimiter = '\t', .quote = '\''};
 
 /**
+ * The largest character that a format takes.
+ */
+static const struct csv_format largest_format = {.delimiter = '\x7F', .quote = '"'};
+
+/**
  * The records that are written, each with its bytes.
  */
 static const struct record_case record_cases[] = {
@@ -136,6 +147,7 @@ static const struct record_case record_cases[] = {
   {"two bytes of a byte-order mark", NULL, {"\xEF\xBB"}, 1, "\xEF\xBB\n"},
   {"a semicolon as the delimiter", &semicolon_format, {"1,5", "a;b", "\""}, 3, "1,5;\"a;b\";\"\"\"\"\n"},
   {"a tab and another quote", &tab_format, {"a\tb", "it's", "\"c\"", "d,e"}, 4, "'a\tb'\t'it''s'\t\"c\"\td,e\n"},
+  {"the byte 127 as the delimiter", &largest_format, {"a,b", "c\x7F"}, 2, "a,b\x7F\"c\x7F\"\n"},
   {"one empty cell and another quote", &tab_format, {""}, 1, "''\n"},
 };
 
@@ -157,26 +169,6 @@ static const struct refusal_case refusal_cases[] = {
   {"the quote is the byte 128", {',', '\x80'}, {"a"}, 1},
   {"the format is refused and there are no cells", {',', ','}, {NULL}, 0},
 };
-
-/**
- * Print the result of one check.
- *
- * @param int has_passed
- *   1 when the check passed; otherwise 0.
- * @param const char *name
- *   What was checked.
- *
- * @return int
- *   0 when the check passed; otherwise 1.
- */
-static int report(int has_passed, const char *name) {
-  if (has_passed == 0) {
-    printf("[Failed] csv_write_record(): %s.\n", name);
-    return 1;
-  }
-  printf("[Passed] csv_write_record(): %s.\n", name);
-  return 0;
-}
 
 /**
  * Compare all that a stream holds with the bytes expected.
@@ -213,12 +205,12 @@ static int check_records(void) {
     const struct record_case *record = &record_cases[i];
     FILE *stream = tmpfile();
     if (stream == NULL) {
-      failures += report(0, "a temporary file can't be made");
+      failures += report_check(SUBJECT, 0, "a temporary file can't be made");
       continue;
     }
     int status = csv_write_record(stream, record->format, record->fields, record->field_count);
     int is_as_expected = (status == 0) && (holds(stream, record->expected) != 0);
-    failures += report(is_as_expected, record->name);
+    failures += report_check(SUBJECT, is_as_expected, record->name);
     fclose(stream);
   }
   return failures;
@@ -237,12 +229,12 @@ static int check_refusals(void) {
     const struct refusal_case *refusal = &refusal_cases[i];
     FILE *stream = tmpfile();
     if (stream == NULL) {
-      failures += report(0, "a temporary file can't be made");
+      failures += report_check(SUBJECT, 0, "a temporary file can't be made");
       continue;
     }
     int status = csv_write_record(stream, &refusal->format, refusal->fields, refusal->field_count);
     int is_as_expected = (status == 1) && (holds(stream, "") != 0);
-    failures += report(is_as_expected, refusal->name);
+    failures += report_check(SUBJECT, is_as_expected, refusal->name);
     fclose(stream);
   }
   return failures;
@@ -258,18 +250,18 @@ static int check_null_arguments(void) {
   const char *fields[] = {"a"};
   FILE *stream = tmpfile();
   if (stream == NULL) {
-    return report(0, "a temporary file can't be made");
+    return report_check(SUBJECT, 0, "a temporary file can't be made");
   }
   int failures = 0;
   int status = csv_write_record(NULL, NULL, fields, 1);
-  failures += report((status == 1), "the stream is NULL");
+  failures += report_check(SUBJECT, (status == 1), "the stream is NULL");
   status = csv_write_record(stream, NULL, NULL, 1);
   int is_as_expected = (status == 1) && (holds(stream, "") != 0);
-  failures += report(is_as_expected, "the cells are NULL");
+  failures += report_check(SUBJECT, is_as_expected, "the cells are NULL");
   rewind(stream);
   status = csv_write_record(stream, NULL, NULL, 0);
   is_as_expected = (status == 0) && (holds(stream, "\n") != 0);
-  failures += report(is_as_expected, "no cells may be NULL");
+  failures += report_check(SUBJECT, is_as_expected, "no cells may be NULL");
   fclose(stream);
   return failures;
 }
@@ -285,12 +277,12 @@ static int check_records_in_a_row(void) {
   const char *row[] = {"1", "a,b"};
   FILE *stream = tmpfile();
   if (stream == NULL) {
-    return report(0, "a temporary file can't be made");
+    return report_check(SUBJECT, 0, "a temporary file can't be made");
   }
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
   int is_as_expected = (status == 0) && (holds(stream, "id,note\n1,\"a,b\"\n") != 0);
-  int failures = report(is_as_expected, "two records in a row");
+  int failures = report_check(SUBJECT, is_as_expected, "two records in a row");
   fclose(stream);
   return failures;
 }
@@ -351,7 +343,7 @@ static int check_failed_writes(void) {
     }
     // With room for the whole record, only fclose() can see the full disk.
     int whole_status = write_to_full_disk(record, length);
-    failures += report((is_each_reported != 0) && (whole_status == 0), record->name);
+    failures += report_check(SUBJECT, (is_each_reported != 0) && (whole_status == 0), record->name);
   }
   return failures;
 }
