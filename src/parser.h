@@ -259,6 +259,18 @@ enum csv_parser_result csv_parser_finish(struct csv_parser *parser);
 enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number);
 
 /**
+ * Say why a text is refused.
+ *
+ * @param enum csv_refusal refusal
+ *   The refusal.
+ *
+ * @return const char*
+ *   The reason, without the line and without the limit of a record; for a number
+ *   that is no refusal, "it is refused".
+ */
+const char *csv_refusal_describe(enum csv_refusal refusal);
+
+/**
  * Free the record of a parser, but not the parser.
  *
  * @param struct csv_parser *parser

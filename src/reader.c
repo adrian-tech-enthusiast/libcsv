@@ -83,34 +83,6 @@ static enum csv_parser_result parse_record(struct csv_reader *reader) {
 }
 
 /**
- * Say why a text is refused.
- *
- * @param enum csv_refusal refusal
- *   The refusal; not CSV_REFUSAL_TOO_LARGE, whose text has a number.
- *
- * @return const char*
- *   The reason, without the line.
- */
-static const char *describe_refusal(enum csv_refusal refusal) {
-  switch (refusal) {
-    case CSV_REFUSAL_ZERO_BYTE:
-      return "it holds a zero byte";
-    case CSV_REFUSAL_OPEN_QUOTE:
-      return "the quote that opens here never closes";
-    case CSV_REFUSAL_TEXT_AFTER_QUOTE:
-      return "there is text after a closing quote";
-    case CSV_REFUSAL_LONE_CR:
-      return "a CR has no LF after it";
-    case CSV_REFUSAL_NO_MEMORY:
-      return "there is no memory left for the record";
-    case CSV_REFUSAL_READ_ERROR:
-      return "the file can't be read";
-    default:
-      return "it is refused";
-  }
-}
-
-/**
  * Write the reason of the parser's refusal into the reader.
  *
  * @param struct csv_reader *reader
@@ -123,7 +95,7 @@ static void write_error(struct csv_reader *reader) {
     (void)snprintf(reader->error, sizeof(reader->error), "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
     return;
   }
-  const char *reason = describe_refusal(parser->refusal);
+  const char *reason = csv_refusal_describe(parser->refusal);
   // At most 66 bytes, with the longest reason.
   (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", parser->refusal_line_number, reason);
 }

@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "parse_record_unit_tests.h"
+#include "parser_unit_tests.h"
 #include "random_unit_tests.h"
 #include "reader_unit_tests.h"
 #include "record_unit_tests.h"
@@ -16,6 +17,9 @@ int main(void) {
     return EXIT_FAILURE;
   }
   if (run_record_unit_tests() == EXIT_FAILURE) {
+    return EXIT_FAILURE;
+  }
+  if (run_parser_unit_tests() == EXIT_FAILURE) {
     return EXIT_FAILURE;
   }
   if (run_reader_unit_tests() == EXIT_FAILURE) {
