@@ -300,12 +300,17 @@ static int check_records(void) {
       is_as_expected = comes_back(&formats[i], stream, copy);
     }
     failures += report_check("csv_write_record() and csv_read_record()", is_as_expected, "random records come back");
+
+    // A full disk shows when the records are read back. An error can still come
+    // when a file is closed.
+    int close_status = 0;
     if (stream != NULL) {
-      fclose(stream);
+      close_status += fclose(stream);
     }
     if (copy != NULL) {
-      fclose(copy);
+      close_status += fclose(copy);
     }
+    failures += report_check("fclose()", (close_status == 0), "the files of the random records are closed without an error");
   }
   return failures;
 }

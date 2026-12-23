@@ -67,6 +67,8 @@ static int grow_text(struct csv_record_builder *builder) {
  *   0 on success; 1 when there is no memory left.
  */
 static int grow_fields(struct csv_record_builder *builder) {
+  // The one check of the capacity is for both blocks below.
+  _Static_assert(sizeof(size_t) <= sizeof(char *), "the lengths need more room than the check allows for");
   size_t capacity = FIRST_FIELD_CAPACITY;
   if (builder->field_capacity > 0) {
     capacity = double_capacity(builder->field_capacity, sizeof(char *));
