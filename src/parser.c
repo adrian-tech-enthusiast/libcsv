@@ -290,6 +290,30 @@ enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_ref
 }
 
 /** {@inheritdoc} */
+const char *csv_refusal_describe(enum csv_refusal refusal) {
+  switch (refusal) {
+    case CSV_REFUSAL_NONE:
+      return "it isn't refused";
+    case CSV_REFUSAL_ZERO_BYTE:
+      return "it holds a zero byte";
+    case CSV_REFUSAL_OPEN_QUOTE:
+      return "the quote that opens here never closes";
+    case CSV_REFUSAL_TEXT_AFTER_QUOTE:
+      return "there is text after a closing quote";
+    case CSV_REFUSAL_LONE_CR:
+      return "a CR has no LF after it";
+    case CSV_REFUSAL_TOO_LARGE:
+      return "the record is too large";
+    case CSV_REFUSAL_NO_MEMORY:
+      return "there is no memory left for the record";
+    case CSV_REFUSAL_READ_ERROR:
+      return "the file can't be read";
+    default:
+      return "it is refused";
+  }
+}
+
+/** {@inheritdoc} */
 void csv_parser_clear(struct csv_parser *parser) {
   csv_record_builder_clear(&parser->builder);
 }

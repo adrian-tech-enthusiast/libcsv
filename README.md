@@ -1,5 +1,9 @@
 # libcsv
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libcsv/actions/workflows/unit-tests.yml) |
+
 A C library that reads and writes CSV files. You call one function per record and get its cells, or
 the reason why the file is wrong. What you write, other programs read back as it was.
 
