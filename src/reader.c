@@ -119,11 +119,13 @@ static const char *describe_refusal(enum csv_refusal refusal) {
 static void write_error(struct csv_reader *reader) {
   const struct csv_parser *parser = &reader->parser;
   if (parser->refusal == CSV_REFUSAL_TOO_LARGE) {
-    snprintf(reader->error, sizeof(reader->error), "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
+    // At most 97 bytes, with two numbers of 20 digits: that always fits.
+    (void)snprintf(reader->error, sizeof(reader->error), "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
     return;
   }
   const char *reason = describe_refusal(parser->refusal);
-  snprintf(reader->error, sizeof(reader->error), "line %zu: %s", parser->refusal_line_number, reason);
+  // At most 66 bytes, with the longest reason.
+  (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", parser->refusal_line_number, reason);
 }
 
 /** {@inheritdoc} */
@@ -176,7 +178,8 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
     return reader->status;
   }
   if (record_out == NULL) {
-    snprintf(reader->error, sizeof(reader->error), "there is nowhere to put the record");
+    // The text is fixed, and fits.
+    (void)snprintf(reader->error, sizeof(reader->error), "there is nowhere to put the record");
     reader->status = CSV_FAILURE;
     return CSV_FAILURE;
   }
