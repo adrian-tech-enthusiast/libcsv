@@ -1,9 +1,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../src/record.h"
 #include "record_unit_tests.h"
-#include "report.h"
 
 /**
  * The largest text whose room can still be doubled.
@@ -67,15 +67,15 @@ static int count_field_allocations(struct allocator_counter *counter, size_t fie
 /** {@inheritdoc} */
 int run_record_unit_tests(struct allocator_counter *counter) {
   int call_count = count_text_allocations(counter, LARGEST_TEXT_CAPACITY);
-  int failures = report_check("csv_record_builder_add_byte()", (call_count == 1), "twice the room still has a size");
+  int failures = unit_test_report("csv_record_builder_add_byte()", (call_count == 1), "twice the room still has a size");
   // One more than the largest wraps around to 0 bytes, which is refused anyway; two
   // more would ask for 2.
   call_count = count_text_allocations(counter, LARGEST_TEXT_CAPACITY + 2);
-  failures += report_check("csv_record_builder_add_byte()", (call_count == 0), "twice the room has no size");
+  failures += unit_test_report("csv_record_builder_add_byte()", (call_count == 0), "twice the room has no size");
   call_count = count_field_allocations(counter, LARGEST_FIELD_CAPACITY);
-  failures += report_check("csv_record_builder_end_cell()", (call_count == 1), "twice the cells still have a size");
+  failures += unit_test_report("csv_record_builder_end_cell()", (call_count == 1), "twice the cells still have a size");
   call_count = count_field_allocations(counter, LARGEST_FIELD_CAPACITY + 1);
-  failures += report_check("csv_record_builder_end_cell()", (call_count == 0), "twice the cells have no size");
+  failures += unit_test_report("csv_record_builder_end_cell()", (call_count == 0), "twice the cells have no size");
   if (failures > 0) {
     printf("%d checks of a record that grows failed.\n", failures);
     return EXIT_FAILURE;

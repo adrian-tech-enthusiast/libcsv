@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <test.h>
 #include "../include/csv.h"
 #include "allocation_unit_tests.h"
-#include "report.h"
 
 /**
  * The cells of the large record: more than twice the room for the first ones,
@@ -232,17 +232,13 @@ static enum job_result read_large_record(FILE *stream) {
  *   How the job ended.
  */
 static enum job_result read_large_file(void) {
-  FILE *stream = tmpfile();
+  char text[LARGE_TEXT_SIZE];
+  write_large_text(text);
+  FILE *stream = unit_test_open_text(text, LARGE_TEXT_SIZE - 1);
   if (stream == NULL) {
     return JOB_WRONG;
   }
-  char text[LARGE_TEXT_SIZE];
-  write_large_text(text);
-  enum job_result result = JOB_WRONG;
-  if (fputs(text, stream) != EOF) {
-    rewind(stream);
-    result = read_large_record(stream);
-  }
+  enum job_result result = read_large_record(stream);
   fclose(stream);
   return result;
 }
@@ -277,7 +273,7 @@ static int check_job(const struct allocating_job *job, struct allocator_counter 
   }
   char name[MAX_NAME_LENGTH];
   snprintf(name, sizeof(name), "%s, %zu allocations of %zu, and each one failed in turn", job->name, call_count, job->call_count);
-  return report_check(job->subject, is_as_expected, name);
+  return unit_test_report(job->subject, is_as_expected, name);
 }
 
 /** {@inheritdoc} */

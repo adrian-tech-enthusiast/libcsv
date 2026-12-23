@@ -2,9 +2,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/csv.h"
 #include "parse_record_unit_tests.h"
-#include "report.h"
 #include "text_cases.h"
 
 /**
@@ -61,7 +61,7 @@ static int check_texts(void) {
   int failures = 0;
   for (size_t i = 0; i < text_case_count; i++) {
     int is_as_expected = parses_as_expected(&text_cases[i]);
-    failures += report_check(SUBJECT, is_as_expected, text_cases[i].name);
+    failures += unit_test_report(SUBJECT, is_as_expected, text_cases[i].name);
   }
   return failures;
 }
@@ -75,14 +75,14 @@ static int check_texts(void) {
 static int check_arguments(void) {
   const struct csv_format format = {.delimiter = '\n', .quote = '"'};
   struct csv_record *record = csv_parse_record(NULL, 0, NULL);
-  int failures = report_check(SUBJECT, (record == NULL), "the text is NULL");
+  int failures = unit_test_report(SUBJECT, (record == NULL), "the text is NULL");
   csv_record_destroy(record);
   record = csv_parse_record("a", 1, &format);
-  failures += report_check(SUBJECT, (record == NULL), "the format is refused");
+  failures += unit_test_report(SUBJECT, (record == NULL), "the format is refused");
   csv_record_destroy(record);
   record = csv_parse_record("a,b\nc", 3, NULL);
   int is_as_expected = (record != NULL) && (record->field_count == 2) && (record->lengths[1] == 1);
-  failures += report_check(SUBJECT, is_as_expected, "nothing after the length is read");
+  failures += unit_test_report(SUBJECT, is_as_expected, "nothing after the length is read");
   csv_record_destroy(record);
   return failures;
 }

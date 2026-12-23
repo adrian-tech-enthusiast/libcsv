@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <test.h>
 #include "../include/csv.h"
-#include "report.h"
 #include "write_record_unit_tests.h"
 
 /**
@@ -14,16 +14,6 @@
  * The most cells in a record of these tests.
  */
 #define MAX_FIELD_COUNT 4
-
-/**
- * The room for what is read back: more than any test here writes.
- */
-#define MAX_WRITTEN_LENGTH 64
-
-/**
- * A device of Linux that takes no byte: every write fails as on a full disk.
- */
-#define FULL_DISK_PATH "/dev/full"
 
 /**
  * The size of the buffer in front of the full disk. It is large enough for the
@@ -171,28 +161,6 @@ static const struct refusal_case refusal_cases[] = {
 };
 
 /**
- * Compare all that a stream holds with the bytes expected.
- *
- * @param FILE *stream
- *   The stream, open for reading too.
- * @param const char *expected
- *   The bytes expected.
- *
- * @return int
- *   1 when they are the same; otherwise 0.
- */
-static int holds(FILE *stream, const char *expected) {
-  char written[MAX_WRITTEN_LENGTH];
-  size_t expected_length = strlen(expected);
-  rewind(stream);
-  size_t written_length = fread(written, 1, sizeof(written), stream);
-  if (written_length != expected_length) {
-    return 0;
-  }
-  return (memcmp(written, expected, expected_length) == 0);
-}
-
-/**
  * Write each record of the table into an empty file, and compare its bytes.
  *
  * @return int
@@ -203,14 +171,15 @@ static int check_records(void) {
   size_t case_count = sizeof(record_cases) / sizeof(record_cases[0]);
   for (size_t i = 0; i < case_count; i++) {
     const struct record_case *record = &record_cases[i];
-    FILE *stream = tmpfile();
+    FILE *stream = unit_test_open_text("", 0);
     if (stream == NULL) {
-      failures += report_check(SUBJECT, 0, "a temporary file can't be made");
+      failures += unit_test_report(SUBJECT, 0, "a temporary file can't be made");
       continue;
     }
     int status = csv_write_record(stream, record->format, record->fields, record->field_count);
-    int is_as_expected = (status == 0) && (holds(stream, record->expected) != 0);
-    failures += report_check(SUBJECT, is_as_expected, record->name);
+    size_t expected_length = strlen(record->expected);
+    int is_as_expected = (status == 0) && (unit_test_stream_holds(stream, record->expected, expected_length) != 0);
+    failures += unit_test_report(SUBJECT, is_as_expected, record->name);
     fclose(stream);
   }
   return failures;
@@ -227,14 +196,14 @@ static int check_refusals(void) {
   size_t case_count = sizeof(refusal_cases) / sizeof(refusal_cases[0]);
   for (size_t i = 0; i < case_count; i++) {
     const struct refusal_case *refusal = &refusal_cases[i];
-    FILE *stream = tmpfile();
+    FILE *stream = unit_test_open_text("", 0);
     if (stream == NULL) {
-      failures += report_check(SUBJECT, 0, "a temporary file can't be made");
+      failures += unit_test_report(SUBJECT, 0, "a temporary file can't be made");
       continue;
     }
     int status = csv_write_record(stream, &refusal->format, refusal->fields, refusal->field_count);
-    int is_as_expected = (status == 1) && (holds(stream, "") != 0);
-    failures += report_check(SUBJECT, is_as_expected, refusal->name);
+    int is_as_expected = (status == 1) && (unit_test_stream_holds(stream, "", 0) != 0);
+    failures += unit_test_report(SUBJECT, is_as_expected, refusal->name);
     fclose(stream);
   }
   return failures;
@@ -248,20 +217,20 @@ static int check_refusals(void) {
  */
 static int check_null_arguments(void) {
   const char *fields[] = {"a"};
-  FILE *stream = tmpfile();
+  FILE *stream = unit_test_open_text("", 0);
   if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   int failures = 0;
   int status = csv_write_record(NULL, NULL, fields, 1);
-  failures += report_check(SUBJECT, (status == 1), "the stream is NULL");
+  failures += unit_test_report(SUBJECT, (status == 1), "the stream is NULL");
   status = csv_write_record(stream, NULL, NULL, 1);
-  int is_as_expected = (status == 1) && (holds(stream, "") != 0);
-  failures += report_check(SUBJECT, is_as_expected, "the cells are NULL");
+  int is_as_expected = (status == 1) && (unit_test_stream_holds(stream, "", 0) != 0);
+  failures += unit_test_report(SUBJECT, is_as_expected, "the cells are NULL");
   rewind(stream);
   status = csv_write_record(stream, NULL, NULL, 0);
-  is_as_expected = (status == 0) && (holds(stream, "\n") != 0);
-  failures += report_check(SUBJECT, is_as_expected, "no cells may be NULL");
+  is_as_expected = (status == 0) && (unit_test_stream_holds(stream, "\n", 1) != 0);
+  failures += unit_test_report(SUBJECT, is_as_expected, "no cells may be NULL");
   fclose(stream);
   return failures;
 }
@@ -275,14 +244,14 @@ static int check_null_arguments(void) {
 static int check_records_in_a_row(void) {
   const char *header[] = {"id", "note"};
   const char *row[] = {"1", "a,b"};
-  FILE *stream = tmpfile();
+  FILE *stream = unit_test_open_text("", 0);
   if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
-  int is_as_expected = (status == 0) && (holds(stream, "id,note\n1,\"a,b\"\n") != 0);
-  int failures = report_check(SUBJECT, is_as_expected, "two records in a row");
+  int is_as_expected = (status == 0) && (unit_test_stream_holds(stream, "id,note\n1,\"a,b\"\n", 16) != 0);
+  int failures = unit_test_report(SUBJECT, is_as_expected, "two records in a row");
   fclose(stream);
   return failures;
 }
@@ -301,7 +270,7 @@ static int check_records_in_a_row(void) {
  */
 static int write_to_full_disk(const struct record_case *record, size_t room) {
   char buffer[DISK_BUFFER_SIZE];
-  FILE *stream = fopen(FULL_DISK_PATH, "w");
+  FILE *stream = unit_test_open_full_disk();
   if (stream == NULL) {
     return -1;
   }
@@ -343,7 +312,7 @@ static int check_failed_writes(void) {
     }
     // With room for the whole record, only fclose() can see the full disk.
     int whole_status = write_to_full_disk(record, length);
-    failures += report_check(SUBJECT, (is_each_reported != 0) && (whole_status == 0), record->name);
+    failures += unit_test_report(SUBJECT, (is_each_reported != 0) && (whole_status == 0), record->name);
   }
   return failures;
 }
