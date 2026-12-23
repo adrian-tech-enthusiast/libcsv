@@ -5,14 +5,15 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libcsv/actions/workflows/unit-tests.yml) |
 
 A C library that reads and writes CSV files. You call one function per record and get its cells, or
-the reason why the file is wrong. What you write, other programs read back as it was.
+the reason why the file is wrong. What you write, other programs read back as it was. The format is the
+one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 
 ## Features
 
 - **One record at a time:** `csv_read_record()` gives the next record of a file, and
   `csv_parse_record()` reads one from a text. They do the job of PHP's `fgetcsv()` and
   `str_getcsv()`.
-- **All of RFC 4180:** delimiters, line breaks and doubled quotes inside quotes. Lines end with an
+- **The format of RFC 4180:** delimiters, line breaks and doubled quotes inside quotes. Lines end with an
   LF or a CRLF, the last one also with nothing, and a UTF-8 byte-order mark at the start is dropped.
 - **Nothing skipped in silence:** a quote that never closes, text after a closing quote, a zero
   byte, or a record over your limit ends the reading with a reason that names the line.
@@ -25,6 +26,25 @@ the reason why the file is wrong. What you write, other programs read back as it
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
+
+## Standards and papers
+
+| Source | What the library takes from it | Where |
+|---|---|---|
+| [RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files](https://www.rfc-editor.org/rfc/rfc4180) (IETF, 2005, informational), section 2 | the rules for line breaks, delimiters and quotes: 1, 2 and 4 to 7 | `csv_read_record()`, `csv_parse_record()`, `csv_write_record()` |
+
+The RFC says about itself that it is no Internet standard: it writes down what most programs do. This
+library differs from its section 2 in these points:
+
+- **Line breaks (rule 1):** a line may also end with an LF alone, and `csv_write_record()` ends each one
+  with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
+- **A header (rule 3)** is a record like any other. The library doesn't tell it apart.
+- **The number of cells (rule 4)** can change from record to record, and each record says how many it
+  has. An empty line is a record without cells, not one with an empty cell.
+- **A quote inside a cell without quotes (rule 5)** is read as text. `csv_write_record()` never writes
+  one: it quotes the cell.
+- **More than the RFC has:** another delimiter or quote, any byte but zero in a cell, and a UTF-8
+  byte-order mark at the start of a file, which is dropped.
 
 ## Requirements
 

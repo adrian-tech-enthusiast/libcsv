@@ -90,6 +90,12 @@ struct transition {
 
 /**
  * The quoting rules of CSV: what each kind of byte does in each state.
+ *
+ * The numbers are the rules of RFC 4180, section 2. A record ends at a CRLF (1), or
+ * at an LF alone, which the RFC doesn't have. Delimiters stand between the cells (4).
+ * A quote opens a cell only at its start (5). Behind it, delimiters and line breaks
+ * are text (6), and two quotes are one (7). A quote later in a cell without quotes is
+ * text, where rule 5 allows none.
  */
 static const struct transition transitions[CSV_STATE_COUNT][KIND_COUNT] = {
   [CSV_STATE_RECORD_START] = {
@@ -274,7 +280,8 @@ enum csv_parser_result csv_parser_finish(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_QUOTED) {
     return csv_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
   }
-  // After a CR, the last cell has ended already.
+  // The last record needs no line break (RFC 4180, section 2, rule 2). After a CR,
+  // its last cell has ended already.
   if (parser->state != CSV_STATE_LINE_END) {
     int cell_status = csv_record_builder_end_cell(&parser->builder);
     if (cell_status != 0) {

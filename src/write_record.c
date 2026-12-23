@@ -29,7 +29,8 @@ static int is_field_missing(const char *const *fields, size_t field_count) {
 }
 
 /**
- * Tell whether a cell would read back as something else without quotes.
+ * Tell whether a cell would read back as something else without quotes: RFC 4180,
+ * section 2, rule 6, and a CR, an LF or a byte-order mark by itself.
  *
  * @param const char *field
  *   The cell.
@@ -68,7 +69,8 @@ static int write_plain_field(FILE *stream, const char *field) {
 }
 
 /**
- * Write a cell between quotes, with every quote inside it doubled.
+ * Write a cell between quotes, with every quote inside it doubled (RFC 4180,
+ * section 2, rule 7).
  *
  * @param FILE *stream
  *   Where the cell goes.

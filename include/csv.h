@@ -1,6 +1,10 @@
 /**
  * @file csv.h
  * @brief Read and write the records of CSV files.
+ *
+ * @see RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV)
+ *   Files (2005), section 2: https://www.rfc-editor.org/rfc/rfc4180
+ *   README.md lists where the library differs from its seven rules.
  */
 #ifndef CSV_H
 #define CSV_H
@@ -9,7 +13,8 @@
 #include <stdio.h>
 
 /**
- * The two characters that give a CSV text its shape.
+ * The two characters that give a CSV text its shape. RFC 4180, section 2, has the
+ * comma (rule 4) and the double quote (rule 5) only.
  *
  * They must differ, and neither may be a CR, an LF, a zero byte or a byte
  * above 127. Every function takes NULL for a comma and a double quote.
@@ -34,7 +39,8 @@ struct csv_format {
 /**
  * One record: the cells of one row.
  *
- * An empty line is a record with no cells; its fields and lengths may be NULL.
+ * An empty line is a record with no cells; its fields and lengths may be NULL. For
+ * the grammar in RFC 4180, section 2, it would be one empty cell.
  */
 struct csv_record {
 
@@ -109,6 +115,9 @@ struct csv_reader;
  * starts with the UTF-8 byte-order mark; a quote inside it is doubled. One
  * empty cell alone is written as two quotes, and no cells as an empty line.
  *
+ * It follows rules 4 to 7 of RFC 4180, section 2. Rule 1 would end the line with a
+ * CRLF.
+ *
  * @param FILE *stream
  *   Where the record goes. The caller opens and closes it. When the disk is
  *   full, the error may show only in fclose().
@@ -145,6 +154,10 @@ struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *form
 
 /**
  * Read the next record.
+ *
+ * It follows rules 1, 2 and 4 to 7 of RFC 4180, section 2, and accepts more: a line
+ * that ends with an LF alone, records of different lengths, and a quote inside a
+ * cell without quotes, which is text.
  *
  * After CSV_END or CSV_FAILURE, every later call gives the same answer. A NULL
  * record_out is a failure like any other.

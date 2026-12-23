@@ -11,7 +11,8 @@ _Static_assert(CHAR_BIT == 8, "libcsv needs bytes of 8 bits: the byte-order mark
 #define LAST_ASCII_CHARACTER 127
 
 /**
- * The format of a caller that gives none: the one of RFC 4180.
+ * The format of a caller that gives none: the one of RFC 4180, section 2, rules 4
+ * and 5.
  */
 static const struct csv_format default_format = {.delimiter = ',', .quote = '"'};
 
