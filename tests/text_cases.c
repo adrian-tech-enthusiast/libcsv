@@ -33,6 +33,9 @@ const struct text_case text_cases[] = {
   {"three empty cells", NULL, ",,\n", 1, "1[][][]", ""},
   {"empty cells in quotes", NULL, "\"\",\"\"\n", 1, "1[][]", ""},
 
+  {"a quoted cell after an empty one", NULL, ",\"a\"\n", 1, "1[][a]", ""},
+  {"a quoted cell after two empty ones", NULL, ",,\"a\"\n", 1, "1[][][a]", ""},
+
   {"a delimiter in quotes", NULL, "\"a,b\",c\n", 1, "1[a,b][c]", ""},
   {"doubled quotes", NULL, "\"say \"\"hi\"\"\",c\n", 1, "1[say \"hi\"][c]", ""},
   {"a doubled quote alone", NULL, "\"\"\"\"\n", 1, "1[\"]", ""},
@@ -70,6 +73,7 @@ const struct text_case text_cases[] = {
   {"an open quote in a later cell", NULL, "\"a\nb\",\"c\nd", 0, "", "line 2: the quote that opens here never closes"},
   {"an opening quote as the last byte", NULL, "a,\"", 0, "", "line 1: the quote that opens here never closes"},
   {"a doubled quote as the last bytes", NULL, "\"a\"\"", 0, "", "line 1: the quote that opens here never closes"},
+  {"an open quote, and a doubled one a line later", NULL, "\"a\n\"\"b", 0, "", "line 1: the quote that opens here never closes"},
 
   {"text after a closing quote", NULL, "a\n\"b\"c\nd\n", 1, "1[a]", "line 2: there is text after a closing quote"},
   {"a space after a closing quote", NULL, "\"a\n\" ,b\n", 0, "", "line 2: there is text after a closing quote"},

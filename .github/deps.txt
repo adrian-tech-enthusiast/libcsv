@@ -1,4 +1,5 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
 liballocator v1.0.0 public
+libstatemachine v1.0.0 public
 libprng v2.0.0 public tests
 libtest v1.0.0 public tests

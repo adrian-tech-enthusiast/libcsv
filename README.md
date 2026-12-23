@@ -54,6 +54,10 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
+The parser's state machine comes from
+[libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into this
+library, so your program needs nothing more for it.
+
 ## Installation
 
 The newest version is on the
