@@ -24,23 +24,31 @@ the reason why the file is wrong. What you write, other programs read back as it
   character but a line break and a zero byte.
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
-- **No dependencies:** plain C11 and its standard library.
+- **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`.
+You need a C compiler, such as `gcc` or `clang`. This library comes first:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
-There is no release yet. To build the library yourself, clone the repository and run
-`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`:
+There is no release yet. To build the library yourself, clone the repository, run
+`.github/build.sh`, and then `.github/build.sh install`, which writes to `/usr/local`, or to the
+folder in `PREFIX`:
 
 ```bash
 git clone https://github.com/adrian-tech-enthusiast/libcsv.git
 cd libcsv
+.github/build.sh
 sudo .github/build.sh install
 sudo ldconfig
 ```
+
+To put the library into your program instead, link `libcsv.a`, and `liballocator.a` after it.
 
 ## Usage
 

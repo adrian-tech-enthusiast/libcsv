@@ -1,0 +1,303 @@
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../include/csv.h"
+#include "allocation_unit_tests.h"
+#include "report.h"
+
+/**
+ * The cells of the large record: more than twice the room for the first ones,
+ * so that the cells and the text both grow while it is read.
+ */
+#define LARGE_FIELD_COUNT 40
+
+/**
+ * The text of each cell of the large record.
+ */
+#define LARGE_FIELD_TEXT "0123456789"
+
+/**
+ * The room for the text of the large record: each cell with the comma or the LF
+ * after it, and a zero byte.
+ */
+#define LARGE_TEXT_SIZE ((LARGE_FIELD_COUNT * sizeof(LARGE_FIELD_TEXT)) + 1)
+
+/**
+ * The room for what is said about one job.
+ */
+#define MAX_NAME_LENGTH 128
+
+/**
+ * How a job can end.
+ */
+enum job_result {
+  JOB_DONE,
+  JOB_REFUSED,
+  JOB_WRONG
+};
+
+/**
+ * One job that allocates.
+ */
+struct allocating_job {
+
+  /**
+   * The function that allocates.
+   *
+   * @var const char *subject.
+   */
+  const char *subject;
+
+  /**
+   * What the job is.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * Does the job, and frees everything. JOB_REFUSED says that memory was missing
+   * and that the library reported it as its header says.
+   *
+   * @var enum job_result (*run)(void).
+   */
+  enum job_result (*run)(void);
+
+  /**
+   * How often the job asks for memory.
+   *
+   * @var size_t call_count.
+   */
+  size_t call_count;
+};
+
+/**
+ * Parse a short text, and compare its cells with the right ones.
+ *
+ * @param const char *text
+ *   The text.
+ * @param const char *const *expected_fields
+ *   The right cells, field_count of them.
+ * @param size_t field_count
+ *   The number of cells.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result parse_text(const char *text, const char *const *expected_fields, size_t field_count) {
+  size_t length = strlen(text);
+  struct csv_record *record = csv_parse_record(text, length, NULL);
+  if (record == NULL) {
+    return JOB_REFUSED;
+  }
+  enum job_result result = (record->field_count == field_count) ? JOB_DONE : JOB_WRONG;
+  for (size_t i = 0; (i < field_count) && (result == JOB_DONE); i++) {
+    if (strcmp(record->fields[i], expected_fields[i]) != 0) {
+      result = JOB_WRONG;
+    }
+  }
+  csv_record_destroy(record);
+  return result;
+}
+
+/**
+ * Parse two cells.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result parse_two_cells(void) {
+  const char *expected_fields[] = {"a", "b"};
+  return parse_text("a,b\n", expected_fields, 2);
+}
+
+/**
+ * Parse a record whose first cell is empty: there, the room for the cells grows
+ * before the one for the text.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result parse_empty_cell(void) {
+  const char *expected_fields[] = {"", ""};
+  return parse_text(",\n", expected_fields, 2);
+}
+
+/**
+ * Parse a cell that ends with the text, and not with a line break.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result parse_last_cell(void) {
+  const char *expected_fields[] = {""};
+  return parse_text("\"\"", expected_fields, 1);
+}
+
+/**
+ * Write the text of the large record.
+ *
+ * @param char *text
+ *   Receives the text. It has room for LARGE_TEXT_SIZE bytes.
+ */
+static void write_large_text(char *text) {
+  size_t length = 0;
+  for (size_t i = 0; i < LARGE_FIELD_COUNT; i++) {
+    memcpy(text + length, LARGE_FIELD_TEXT ",", sizeof(LARGE_FIELD_TEXT));
+    length += sizeof(LARGE_FIELD_TEXT);
+  }
+  // The last cell has the LF in place of a comma.
+  text[length - 1] = '\n';
+  text[length] = '\0';
+}
+
+/**
+ * Tell whether a record is the large one.
+ *
+ * @param const struct csv_record *record
+ *   The record.
+ *
+ * @return int
+ *   1 when it is; otherwise 0.
+ */
+static int is_large_record(const struct csv_record *record) {
+  if (record->field_count != LARGE_FIELD_COUNT) {
+    return 0;
+  }
+  for (size_t i = 0; i < record->field_count; i++) {
+    if (strcmp(record->fields[i], LARGE_FIELD_TEXT) != 0) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+/**
+ * Parse the large record.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result parse_large_record(void) {
+  char text[LARGE_TEXT_SIZE];
+  write_large_text(text);
+  size_t length = strlen(text);
+  struct csv_record *record = csv_parse_record(text, length, NULL);
+  if (record == NULL) {
+    return JOB_REFUSED;
+  }
+  enum job_result result = (is_large_record(record) != 0) ? JOB_DONE : JOB_WRONG;
+  csv_record_destroy(record);
+  return result;
+}
+
+/**
+ * Read the large record from an open file.
+ *
+ * @param FILE *stream
+ *   The file, at its start.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_large_record(FILE *stream) {
+  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  if (reader == NULL) {
+    return JOB_REFUSED;
+  }
+  enum job_result result = JOB_WRONG;
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  if (status == CSV_RECORD) {
+    result = (is_large_record(record) != 0) ? JOB_DONE : JOB_WRONG;
+  } else {
+    // The reader says why, and a later call gives the same answer.
+    enum csv_status later_status = csv_read_record(reader, &record);
+    const char *error = csv_reader_error(reader);
+    int is_reason_right = (strcmp(error, "line 1: there is no memory left for the record") == 0);
+    if ((status == CSV_FAILURE) && (later_status == CSV_FAILURE) && (is_reason_right != 0)) {
+      result = JOB_REFUSED;
+    }
+  }
+  csv_reader_destroy(reader);
+  return result;
+}
+
+/**
+ * Write the large record to a file, and read it.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_large_file(void) {
+  FILE *stream = tmpfile();
+  if (stream == NULL) {
+    return JOB_WRONG;
+  }
+  char text[LARGE_TEXT_SIZE];
+  write_large_text(text);
+  enum job_result result = JOB_WRONG;
+  if (fputs(text, stream) != EOF) {
+    rewind(stream);
+    result = read_large_record(stream);
+  }
+  fclose(stream);
+  return result;
+}
+
+/**
+ * Do one job with enough memory, and then with each of its allocations failing.
+ *
+ * @param const struct allocating_job *job
+ *   The job.
+ * @param struct allocator_counter *counter
+ *   The counter that is set as the allocator. It has no block now.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_job(const struct allocating_job *job, struct allocator_counter *counter) {
+  size_t earlier_call_count = allocator_counter_calls(counter);
+  enum job_result result = job->run();
+  size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
+  int is_as_expected = (result == JOB_DONE) && (call_count == job->call_count);
+  for (size_t i = 1; i <= call_count; i++) {
+    allocator_counter_fail_once(counter, i);
+    enum job_result result_of_one = job->run();
+    allocator_counter_fail_from(counter, i);
+    enum job_result result_of_all = job->run();
+    allocator_counter_fail_none(counter);
+    size_t block_count = allocator_counter_blocks(counter);
+    if ((result_of_one != JOB_REFUSED) || (result_of_all != JOB_REFUSED) || (block_count != 0)) {
+      printf("  Allocation %zu fails: results %d and %d, and %zu blocks are left.\n", i, (int)result_of_one, (int)result_of_all, block_count);
+      is_as_expected = 0;
+    }
+  }
+  char name[MAX_NAME_LENGTH];
+  snprintf(name, sizeof(name), "%s, %zu allocations of %zu, and each one failed in turn", job->name, call_count, job->call_count);
+  return report_check(job->subject, is_as_expected, name);
+}
+
+/** {@inheritdoc} */
+int run_allocation_unit_tests(struct allocator_counter *counter) {
+  // A record takes three blocks: its text, its cells and their lengths. The large
+  // one lets the text grow once, and the cells and the lengths twice.
+  const struct allocating_job jobs[] = {
+    {"csv_parse_record()", "two cells", parse_two_cells, 4},
+    {"csv_parse_record()", "an empty cell first", parse_empty_cell, 4},
+    {"csv_parse_record()", "an empty cell without a line break", parse_last_cell, 4},
+    {"csv_parse_record()", "a large record", parse_large_record, 9},
+    {"csv_read_record()", "a large record", read_large_file, 10}
+  };
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
+    failures += check_job(&jobs[i], counter);
+  }
+  if (failures > 0) {
+    printf("%d checks without memory failed.\n", failures);
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}

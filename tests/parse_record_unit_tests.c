@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/csv.h"
-#include "malloc_wrapper.h"
 #include "parse_record_unit_tests.h"
 #include "report.h"
 #include "text_cases.h"
@@ -11,17 +11,6 @@
  * The function that these tests check.
  */
 #define SUBJECT "csv_parse_record()"
-
-/**
- * The allocations for a short record: the record, its text, its fields and its
- * lengths.
- */
-#define SHORT_ALLOCATION_COUNT 4
-
-/**
- * The room for what is said about one check.
- */
-#define MAX_NAME_LENGTH 96
 
 /**
  * Parse a text, and compare its record with the one expected.
@@ -37,14 +26,14 @@ static int parses_as_expected(const struct text_case *text_case) {
   // The text ends where its block ends, so Valgrind reports a byte read after
   // it. One byte before it gives an empty text an address too.
   size_t block_size = strlen(text_case->text) + 1;
-  char *block = malloc(block_size);
+  char *block = allocator_allocate(block_size, sizeof(char));
   if (block == NULL) {
     return 0;
   }
   size_t length = copy_case_text(text_case->text, block + 1);
   struct csv_record *record = csv_parse_record(block + 1, length, text_case->format);
   // The record doesn't need the text any more.
-  free(block);
+  allocator_free(block);
   if ((text_case->error[0] != '\0') || (text_case->record_count > 1)) {
     int is_refused = (record == NULL);
     csv_record_destroy(record);
@@ -98,44 +87,10 @@ static int check_arguments(void) {
   return failures;
 }
 
-/**
- * Fail each allocation of a short record in turn.
- *
- * @param const char *text
- *   The text of the record.
- * @param const char *name
- *   What the text shows.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_failed_allocations(const char *text, const char *name) {
-  int failures = 0;
-  size_t length = strlen(text);
-  // The last round has one more than there are, so that nothing fails in it.
-  for (int call_number = 1; call_number <= SHORT_ALLOCATION_COUNT + 1; call_number++) {
-    malloc_wrapper_fail_call(call_number);
-    struct csv_record *record = csv_parse_record(text, length, NULL);
-    malloc_wrapper_fail_call(0);
-    char description[MAX_NAME_LENGTH];
-    snprintf(description, sizeof(description), "%s, and allocation %d of %d fails", name, call_number, SHORT_ALLOCATION_COUNT);
-    if (call_number <= SHORT_ALLOCATION_COUNT) {
-      failures += report_check(SUBJECT, (record == NULL), description);
-    } else {
-      failures += report_check(SUBJECT, (record != NULL), "every allocation was failed once");
-    }
-    csv_record_destroy(record);
-  }
-  return failures;
-}
-
 /** {@inheritdoc} */
 int run_parse_record_unit_tests(void) {
   int failures = check_texts();
   failures += check_arguments();
-  failures += check_failed_allocations("a,b\n", "two cells");
-  failures += check_failed_allocations(",\n", "an empty cell first");
-  failures += check_failed_allocations("\"\"", "an empty cell without a line break");
   if (failures > 0) {
     printf("%d checks of csv_parse_record() failed.\n", failures);
     return EXIT_FAILURE;

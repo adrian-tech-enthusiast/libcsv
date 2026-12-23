@@ -85,9 +85,12 @@ static int write_quoted_field(FILE *stream, const char *field, char quote) {
     return 1;
   }
   for (size_t i = 0; field[i] != '\0'; i++) {
-    // The first of the two quotes.
-    if ((field[i] == quote) && (fputc(quote, stream) == EOF)) {
-      return 1;
+    if (field[i] == quote) {
+      // The first of the two quotes.
+      int written_quote = fputc(quote, stream);
+      if (written_quote == EOF) {
+        return 1;
+      }
     }
     if (fputc(field[i], stream) == EOF) {
       return 1;
@@ -102,8 +105,12 @@ static int write_quoted_field(FILE *stream, const char *field, char quote) {
 /** {@inheritdoc} */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count) {
   // Everything is checked before the first byte is written.
+  if (stream == NULL) {
+    return 1;
+  }
   struct csv_format checked_format;
-  if ((stream == NULL) || (csv_format_check(format, &checked_format) != 0)) {
+  int format_status = csv_format_check(format, &checked_format);
+  if (format_status != 0) {
     return 1;
   }
   if (is_field_missing(fields, field_count) != 0) {
@@ -113,8 +120,11 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
   // Without quotes, one empty cell alone would be an empty line: no cells.
   int is_one_empty_field = (field_count == 1) && (fields[0][0] == '\0');
   for (size_t i = 0; i < field_count; i++) {
-    if ((i > 0) && (fputc(checked_format.delimiter, stream) == EOF)) {
-      return 1;
+    if (i > 0) {
+      int written_delimiter = fputc(checked_format.delimiter, stream);
+      if (written_delimiter == EOF) {
+        return 1;
+      }
     }
     int is_quoted = (is_one_empty_field != 0) || (needs_quotes(fields[i], &checked_format) != 0);
     int write_status = 0;

@@ -9,7 +9,6 @@
 #include <string.h>
 #include <unistd.h>
 #include "../src/reader.h"
-#include "malloc_wrapper.h"
 #include "reader_unit_tests.h"
 #include "report.h"
 #include "text_cases.h"
@@ -18,23 +17,6 @@
  * The function that these tests check.
  */
 #define SUBJECT "csv_read_record()"
-
-/**
- * The cells of the large record: more than twice the room for the first ones,
- * so that the cells and the text both grow while it is read.
- */
-#define LARGE_FIELD_COUNT 40
-
-/**
- * The text of each cell of the large record.
- */
-#define LARGE_FIELD_TEXT "0123456789"
-
-/**
- * The allocations while the large record is read: the reader and its block, two
- * for the text, and three each for the fields and the lengths.
- */
-#define LARGE_ALLOCATION_COUNT 10
 
 /**
  * The room for what is said about one check.
@@ -384,89 +366,6 @@ static int check_read_error(void) {
   return failures;
 }
 
-/**
- * Tell whether a record is the large one.
- *
- * @param const struct csv_record *record
- *   The record, or NULL.
- *
- * @return int
- *   1 when it is; otherwise 0.
- */
-static int is_large_record(const struct csv_record *record) {
-  if ((record == NULL) || (record->field_count != LARGE_FIELD_COUNT)) {
-    return 0;
-  }
-  for (size_t i = 0; i < record->field_count; i++) {
-    if (strcmp(record->fields[i], LARGE_FIELD_TEXT) != 0) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
-/**
- * Read the large record while one allocation fails.
- *
- * @param FILE *stream
- *   The file that holds the record.
- * @param int call_number
- *   The allocation that fails, from 1.
- *
- * @return int
- *   1 when the reader fails as it should, or reads the record when it needs
- *   fewer allocations; otherwise 0.
- */
-static int survives_failed_allocation(FILE *stream, int call_number) {
-  rewind(stream);
-  malloc_wrapper_fail_call(call_number);
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  const struct csv_record *record = NULL;
-  enum csv_status status = csv_read_record(reader, &record);
-  malloc_wrapper_fail_call(0);
-  int is_as_expected = 0;
-  if (call_number > LARGE_ALLOCATION_COUNT) {
-    is_as_expected = (status == CSV_RECORD) && (is_large_record(record) != 0);
-  } else {
-    // The first two are the reader's own, and give no reader.
-    const char *expected_error = (call_number <= 2) ? "there is no reader" : "line 1: there is no memory left for the record";
-    const char *error = csv_reader_error(reader);
-    enum csv_status later_status = csv_read_record(reader, &record);
-    is_as_expected = (status == CSV_FAILURE) && (later_status == CSV_FAILURE) && (strcmp(error, expected_error) == 0);
-  }
-  csv_reader_destroy(reader);
-  return is_as_expected;
-}
-
-/**
- * Fail each allocation in turn while a record grows.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_failed_allocations(void) {
-  FILE *stream = tmpfile();
-  if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
-  }
-  for (size_t i = 1; i < LARGE_FIELD_COUNT; i++) {
-    fputs(LARGE_FIELD_TEXT ",", stream);
-  }
-  fputs(LARGE_FIELD_TEXT "\n", stream);
-  int failures = 0;
-  for (int call_number = 1; call_number <= LARGE_ALLOCATION_COUNT; call_number++) {
-    int is_as_expected = survives_failed_allocation(stream, call_number);
-    char name[MAX_NAME_LENGTH];
-    snprintf(name, sizeof(name), "allocation %d of %d fails", call_number, LARGE_ALLOCATION_COUNT);
-    failures += report_check(SUBJECT, is_as_expected, name);
-  }
-  // One more than there are: nothing fails, so the loop above missed none.
-  int is_as_expected = survives_failed_allocation(stream, LARGE_ALLOCATION_COUNT + 1);
-  failures += report_check(SUBJECT, is_as_expected, "every allocation was failed once");
-  fclose(stream);
-  return failures;
-}
-
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
   printf("From a file:\n");
@@ -478,7 +377,6 @@ int run_reader_unit_tests(void) {
   failures += check_refused_readers();
   failures += check_null_arguments();
   failures += check_read_error();
-  failures += check_failed_allocations();
   if (failures > 0) {
     printf("%d checks of the reader failed.\n", failures);
     return EXIT_FAILURE;

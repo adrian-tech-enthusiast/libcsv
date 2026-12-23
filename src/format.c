@@ -1,5 +1,8 @@
+#include <limits.h>
 #include <string.h>
 #include "format.h"
+
+_Static_assert(CHAR_BIT == 8, "libcsv needs bytes of 8 bits: the byte-order mark is three of them, and a byte above 127 is a part of a character");
 
 /**
  * The last ASCII character. In UTF-8 a byte above it is only a part of a

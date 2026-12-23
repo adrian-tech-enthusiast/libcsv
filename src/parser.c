@@ -275,8 +275,11 @@ enum csv_parser_result csv_parser_finish(struct csv_parser *parser) {
     return csv_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
   }
   // After a CR, the last cell has ended already.
-  if ((parser->state != CSV_STATE_LINE_END) && (csv_record_builder_end_cell(&parser->builder) != 0)) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+  if (parser->state != CSV_STATE_LINE_END) {
+    int cell_status = csv_record_builder_end_cell(&parser->builder);
+    if (cell_status != 0) {
+      return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+    }
   }
   csv_record_builder_finish(&parser->builder);
   return CSV_PARSER_RECORD;
