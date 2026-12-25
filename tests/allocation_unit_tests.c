@@ -301,7 +301,8 @@ static enum job_result read_table_job(void) {
   int status = csv_read_table(stream, columns, 2, counting_row, &counting, reason);
   fclose(stream);
   if (status != 0) {
-    return JOB_REFUSED;
+    const char *missing_memory = strstr(reason, "memory");
+    return (missing_memory != NULL) ? JOB_REFUSED : JOB_WRONG;
   }
   return (counting.row_count == 1) ? JOB_DONE : JOB_WRONG;
 }

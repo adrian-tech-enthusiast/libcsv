@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 #include "../include/csv.h"
-#include "reader.h"
 
 /**
  * Write an argument refusal into the reason, when there is a buffer
@@ -35,8 +34,6 @@ static int refuse_argument(char *reason, const char *message) {
  *   The number of names.
  * @param csv_table_visitor visitor
  *   The visitor.
- * @param void *context
- *   The context, which may be anything.
  * @param char *reason
  *   The reason buffer, or NULL.
  *
@@ -44,8 +41,7 @@ static int refuse_argument(char *reason, const char *message) {
  *   0 when every argument is usable; 1 when one is refused, with the
  *   reason written when there is a buffer.
  */
-static int validate_arguments(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, void *context, char *reason) {
-  (void)context;
+static int validate_arguments(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, char *reason) {
   if (stream == NULL) {
     return refuse_argument(reason, "the stream is NULL");
   }
@@ -211,7 +207,7 @@ static int read_rows(struct csv_reader *reader, size_t column_count, csv_table_v
 /** {@inheritdoc} */
 int csv_read_table(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, void *context, char *reason) {
   // The arguments are checked before anything is read.
-  if (validate_arguments(stream, columns, column_count, visitor, context, reason) != 0) {
+  if (validate_arguments(stream, columns, column_count, visitor, reason) != 0) {
     return 1;
   }
   // NULL is a comma and a double quote, and SIZE_MAX is no limit.

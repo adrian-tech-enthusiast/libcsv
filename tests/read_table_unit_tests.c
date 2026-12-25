@@ -293,25 +293,6 @@ static int writing_accepting_row(const struct csv_record *row, void *context, ch
 }
 
 /**
- * Tell whether every check of a table case is right.
- *
- * @param int is_status_right
- *   Whether the return is the one expected.
- * @param int is_reason_right
- *   Whether the reason is the one expected.
- * @param int is_rows_right
- *   Whether the rows seen are the ones expected.
- * @param int is_context_right
- *   Whether the context was given as it was passed.
- *
- * @return int
- *   1 when all four are right; otherwise 0.
- */
-static int is_table_case_right(int is_status_right, int is_reason_right, int is_rows_right, int is_context_right) {
-  return is_status_right && is_reason_right && is_rows_right && is_context_right;
-}
-
-/**
  * Read one table case with a collecting visitor.
  *
  * @param const struct table_case *table_case
@@ -344,7 +325,8 @@ static int reads_table(const struct table_case *table_case) {
     expected_context = &collected;
   }
   int is_context_right = (collected.seen_context == expected_context);
-  return is_table_case_right(is_status_right, is_reason_right, is_rows_right, is_context_right);
+  int right_count = is_status_right + is_reason_right + is_rows_right + is_context_right;
+  return (right_count == 4);
 }
 
 /**
