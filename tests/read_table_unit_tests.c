@@ -439,6 +439,8 @@ static int check_refused_arguments(void) {
   failures += unit_test_report(SUBJECT, is_visitor_refused, "the visitor is NULL");
   int is_reason_refused = argument_is_refused(stream, city_columns, 2, ignore_row, NULL, NULL);
   failures += unit_test_report(SUBJECT, is_reason_refused, "the reason is NULL");
+  int is_both_refused = argument_is_refused(NULL, city_columns, 2, ignore_row, NULL, NULL);
+  failures += unit_test_report(SUBJECT, is_both_refused, "the stream and the reason are NULL");
   const char *const broken_columns[] = {"city", NULL};
   fill_reason(reason);
   int is_name_refused = argument_is_refused(stream, broken_columns, 2, ignore_row, reason, "a column name is NULL");
