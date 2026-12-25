@@ -222,4 +222,69 @@ struct csv_record *csv_parse_record(const char *text, size_t length, const struc
  */
 void csv_record_destroy(struct csv_record *record);
 
+/**
+ * The room for the reason that csv_read_table() writes, with its closing
+ * NUL. The longest reason it writes itself, with three numbers of 20
+ * digits, is 107 bytes, and the reason of the reader fits in its 128
+ * bytes; 256 also leaves room for a visitor's own reason.
+ */
+#define CSV_TABLE_REASON_SIZE 256
+
+/**
+ * Handle one row of a table whose header is known.
+ *
+ * The row has exactly as many cells as the header, so the visitor can
+ * use them without a check. The row is valid only while the visitor
+ * runs: the reader uses its memory again for the next row, so copy
+ * what is to be kept.
+ *
+ * @param const struct csv_record *row
+ *   The row.
+ * @param void *context
+ *   The context csv_read_table() was given, unchanged; it may be NULL.
+ * @param char *reason
+ *   Room of CSV_TABLE_REASON_SIZE bytes for the reason, when the row is
+ *   refused. It is cleared before each row.
+ *
+ * @return int
+ *   0 to accept the row; 1 to refuse it. When a refusal returns 1,
+ *   csv_read_table() keeps what was written here, or writes its own
+ *   reason when nothing was written.
+ */
+typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char *reason);
+
+/**
+ * Read a table whose first record is a header with known names, row by
+ * row, and give each row to a visitor.
+ *
+ * The format is a comma and a double quote, and there is no limit on
+ * the size of a record: csv_reader_create() with NULL and SIZE_MAX.
+ * The header must hold the given names in the given order, and nothing
+ * else. Each row must have exactly column_count cells. Reading stops
+ * at the first refusal, and nothing is printed.
+ *
+ * @param FILE *stream
+ *   The file, at its start. The caller opens and closes it, and
+ *   doesn't read from it while the table is being read: the reader is
+ *   ahead of its records.
+ * @param const char *const *columns
+ *   The names of the header, column_count of them, none of them NULL.
+ * @param size_t column_count
+ *   The number of names; at least 1.
+ * @param csv_table_visitor visitor
+ *   The function to handle each row after the header.
+ * @param void *context
+ *   Passed to the visitor unchanged; it may be NULL.
+ * @param char *reason
+ *   Room of CSV_TABLE_REASON_SIZE bytes for the reason of a refusal:
+ *   the reader's own reason, a header or row that is wrong, or what
+ *   the visitor wrote. It holds the empty text on success.
+ *
+ * @return int
+ *   0 on success, including a header with no rows. 1 when an argument
+ *   is refused, the header or a row is wrong, the reader refuses, or
+ *   the visitor refuses; the reason is written when reason is not NULL.
+ */
+int csv_read_table(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, void *context, char *reason);
+
 #endif // CSV_H

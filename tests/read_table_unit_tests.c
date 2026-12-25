@@ -118,7 +118,7 @@ static const struct table_case table_cases[] = {
   {"a header only, no line break", "city,country", city_columns, 2, "", "", 0},
   {"an empty file", "", city_columns, 2, "", "line 1: the file has no header", 1},
   {"a byte-order mark alone", "\xEF\xBB\xBF", city_columns, 2, "", "line 1: the file has no header", 1},
-  {"a byte-order mark before the header", "\xEF\xBB\xBFcity,country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", "", 0},
+  {"a byte-order mark before the header", "\xEF\xBB\xBF" "city,country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", "", 0},
   {"CRLF lines", "city,country\r\nQuito,Ecuador\r\n", city_columns, 2, "2[Quito][Ecuador]", "", 0},
   {"a quoted header cell", "\"city\",country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", "", 0},
   {"a quoted row cell", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", "", 0},
@@ -406,7 +406,7 @@ static int check_zero_byte(void) {
  *   reason; otherwise 0.
  */
 static int argument_is_refused(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, char *reason, const char *expected_reason) {
-  int status = csv_read_table(stream, columns, column_count, visitor, reason);
+  int status = csv_read_table(stream, columns, column_count, visitor, NULL, reason);
   if (expected_reason == NULL) {
     return (status == 1);
   }
