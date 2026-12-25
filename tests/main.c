@@ -6,6 +6,7 @@
 #include "parse_record_unit_tests.h"
 #include "parser_unit_tests.h"
 #include "random_unit_tests.h"
+#include "read_table_unit_tests.h"
 #include "reader_unit_tests.h"
 #include "record_unit_tests.h"
 #include "write_record_unit_tests.h"
@@ -34,6 +35,7 @@ int main(void) {
     run_write_record_unit_tests,
     run_parser_unit_tests,
     run_reader_unit_tests,
+    run_read_table_unit_tests,
     run_parse_record_unit_tests,
     run_random_unit_tests
   };
