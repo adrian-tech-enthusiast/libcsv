@@ -40,9 +40,11 @@ library differs from its section 2 in these points:
 
 - **Line breaks (rule 1):** a line may also end with an LF alone, and `csv_write_record()` ends each one
   with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
-- **A header (rule 3)** is a record like any other. The library doesn't tell it apart.
+- **A header (rule 3)** is a record like any other. Only `csv_read_table()` tells it apart: the first record
+  must hold the names that the program gives.
 - **The number of cells (rule 4)** can change from record to record, and each record says how many it
-  has. An empty line is a record without cells, not one with an empty cell.
+  has. An empty line is a record without cells, not one with an empty cell. `csv_read_table()` refuses a
+  row whose number of cells isn't that of the header.
 - **A quote inside a cell without quotes (rule 5)** is read as text. `csv_write_record()` never writes
   one: it quotes the cell.
 - **More than the RFC has:** another delimiter or quote, any byte but zero in a cell, and a UTF-8
@@ -64,12 +66,12 @@ library, so your program needs nothing more for it.
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After liballocator, these
-commands install version 1.1.0:
+commands install version 1.2.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v1.1.0
+   VERSION=v1.2.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so -o /usr/local/lib/libcsv.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libcsv/$VERSION/include/csv.h -o /usr/local/include/csv.h
    ```
