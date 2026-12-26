@@ -244,6 +244,70 @@ static enum job_result read_large_file(void) {
 }
 
 /**
+ * What a counting visitor keeps about the rows it saw.
+ */
+struct counting_context {
+
+  /**
+   * The number of rows given to the visitor.
+   *
+   * @var size_t row_count.
+   */
+  size_t row_count;
+};
+
+/**
+ * Count one row of a table.
+ *
+ * @param const struct csv_record *row
+ *   The row, unused.
+ * @param void *context
+ *   A pointer to the counting context.
+ * @param char *reason
+ *   The reason, unused.
+ *
+ * @return int
+ *   0 always.
+ */
+static int counting_row(const struct csv_record *row, void *context, char *reason) {
+  (void)row;
+  (void)reason;
+  struct counting_context *counting = context;
+  counting->row_count++;
+  return 0;
+}
+
+/**
+ * Read a table of one row, and count its rows.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_table_job(void) {
+  FILE *stream = unit_test_open_text("city,country\nQuito,Ecuador\n", 27);
+  if (stream == NULL) {
+    return JOB_WRONG;
+  }
+  const char *columns[] = {"city", "country"};
+  struct counting_context counting;
+  counting.row_count = 0;
+  char reason[CSV_TABLE_REASON_SIZE];
+  // Filled with '?' so a missing write to reason is seen as a wrong
+  // reason and not as leftover text.
+  for (size_t i = 0; i + 1 < CSV_TABLE_REASON_SIZE; i++) {
+    reason[i] = '?';
+  }
+  reason[CSV_TABLE_REASON_SIZE - 1] = '\0';
+  int status = csv_read_table(stream, columns, 2, counting_row, &counting, reason);
+  fclose(stream);
+  if (status != 0) {
+    const char *missing_memory = strstr(reason, "memory");
+    return (missing_memory != NULL) ? JOB_REFUSED : JOB_WRONG;
+  }
+  return (counting.row_count == 1) ? JOB_DONE : JOB_WRONG;
+}
+
+/**
  * Do one job with enough memory, and then with each of its allocations failing.
  *
  * @param const struct allocating_job *job
@@ -285,7 +349,8 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
     {"csv_parse_record()", "an empty cell first", parse_empty_cell, 4},
     {"csv_parse_record()", "an empty cell without a line break", parse_last_cell, 4},
     {"csv_parse_record()", "a large record", parse_large_record, 9},
-    {"csv_read_record()", "a large record", read_large_file, 10}
+    {"csv_read_record()", "a large record", read_large_file, 10},
+    {"csv_read_table()", "one row", read_table_job, 5}
   };
   int failures = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {

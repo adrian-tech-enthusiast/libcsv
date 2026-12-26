@@ -25,6 +25,8 @@ one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
   character but a line break and a zero byte.
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
+- **A known header:** `csv_read_table()` checks the header name by name, gives each row to your
+  visitor with exactly the header's number of cells, and names the line of the first wrong row.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Standards and papers
@@ -144,6 +146,75 @@ Error: line 5: the quote that opens here never closes.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. Pass
   `SIZE_MAX` for no limit.
 
+When the header is known, `csv_read_table()` does the checking for you. This example writes a
+small table, then reads it back row by row:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <csv.h>
+
+/**
+ * Print one row, and accept it.
+ *
+ * @param const struct csv_record *row
+ *   The row.
+ * @param void *context
+ *   The context, unused.
+ * @param char *reason
+ *   The reason, unused.
+ *
+ * @return int
+ *   0 always.
+ */
+static int print_row(const struct csv_record *row, void *context, char *reason) {
+  (void)context;
+  (void)reason;
+  printf("Line %zu:", row->line_number);
+  for (size_t i = 0; i < row->field_count; i++) {
+    printf(" [%s]", row->fields[i]);
+  }
+  printf("\n");
+  return 0;
+}
+
+int main(void) {
+  FILE *stream = tmpfile();
+  if (stream == NULL) {
+    fprintf(stderr, "Error: there is no temporary file.\n");
+    return EXIT_FAILURE;
+  }
+  const char *header[] = {"city", "country"};
+  const char *row[] = {"Quito", "Ecuador"};
+  // NULL is a comma and a double quote.
+  int status = csv_write_record(stream, NULL, header, 2);
+  status += csv_write_record(stream, NULL, row, 2);
+  if (status != 0) {
+    fclose(stream);
+    fprintf(stderr, "Error: the table can't be written.\n");
+    return EXIT_FAILURE;
+  }
+  rewind(stream);
+  char reason[CSV_TABLE_REASON_SIZE];
+  int read_status = csv_read_table(stream, header, 2, print_row, NULL, reason);
+  fclose(stream);
+  if (read_status != 0) {
+    fprintf(stderr, "Error: %s.\n", reason);
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```
+Line 2: [Quito] [Ecuador]
+```
+
+A row that does not match the header, or a header that is not the one given, ends the reading
+with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3`.
+
 To read one record that is in memory already:
 
 ```c
@@ -214,6 +285,7 @@ Each function is described in [`include/csv.h`](include/csv.h):
 | `csv_reader_error()` | says why the file was refused, and on which line |
 | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | `csv_write_record()` | writes one record, and ends its line |
+| `csv_read_table()` | reads a table whose header is known, row by row |
 
 ## Contributing
 
