@@ -532,6 +532,120 @@ static int check_stream_stays_open(void) {
   return unit_test_report(SUBJECT, is_as_expected, "the stream stays open");
 }
 
+/**
+ * The table that the damaged-text test damages: the same 68-byte table as
+ * in tests/reader_unit_tests.c, with a header, quoted cells, a doubled
+ * quote, a comma and a line end inside quotes, an empty cell, and lines
+ * that end with CR LF and with LF.
+ */
+static const char damaged_table_text[] = "city,country,note\r\n\"Quito, EC\",\"Ecu\"\"ador\",\r\nLima,Peru,\"by\nthe sea\"\n";
+
+/**
+ * What the damaged-text visitor checks about the rows it sees.
+ */
+struct damaged_table_state {
+
+  /**
+   * The number of cells every row must have.
+   *
+   * @var size_t expected_column_count.
+   */
+  size_t expected_column_count;
+
+  /**
+   * The number of rows given to the visitor.
+   *
+   * @var size_t row_count.
+   */
+  size_t row_count;
+
+  /**
+   * 1 when the visitor was given a row with another number of cells;
+   * otherwise 0.
+   *
+   * @var int saw_wrong_row.
+   */
+  int saw_wrong_row;
+};
+
+/**
+ * Accept a row of the right shape, and refuse one of another shape.
+ *
+ * @param const struct csv_record *row
+ *   The row.
+ * @param void *context
+ *   A pointer to the damaged table state.
+ * @param char *reason
+ *   The reason, unused.
+ *
+ * @return int
+ *   0 when the row has the expected number of cells; 1 otherwise.
+ */
+static int check_row_shape(const struct csv_record *row, void *context, char *reason) {
+  (void)reason;
+  struct damaged_table_state *state = context;
+  state->row_count++;
+  if (row->field_count != state->expected_column_count) {
+    state->saw_wrong_row = 1;
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Check one damaged copy: the table is accepted with an empty reason or
+ * refused with a non-empty one, and the visitor never sees a row with
+ * another number of cells than the header has.
+ *
+ * @param const char *text
+ *   The copy, in a block of exactly length bytes.
+ * @param size_t length
+ *   How many bytes the copy has.
+ * @param void *context
+ *   Unused.
+ *
+ * @return int
+ *   0 when the copy was read as it should be; otherwise 1.
+ */
+static int check_damaged_copy(const char *text, size_t length, void *context) {
+  (void)context;
+  FILE *stream = unit_test_open_text(text, length);
+  if (stream == NULL) {
+    return 1;
+  }
+  struct damaged_table_state state;
+  state.expected_column_count = sizeof(city_note_columns) / sizeof(city_note_columns[0]);
+  state.row_count = 0;
+  state.saw_wrong_row = 0;
+  char reason[CSV_TABLE_REASON_SIZE];
+  // Fill the reason first, so a missing write is seen as a wrong reason.
+  fill_reason(reason);
+  int status = csv_read_table(stream, city_note_columns, state.expected_column_count, check_row_shape, &state, reason);
+  fclose(stream);
+  if (state.saw_wrong_row != 0) {
+    return 1;
+  }
+  if (status == 0) {
+    return (reason[0] == '\0') ? 0 : 1;
+  }
+  if (status == 1) {
+    return (reason[0] != '\0') ? 0 : 1;
+  }
+  return 1;
+}
+
+/**
+ * Give csv_read_table() every damaged copy of the table, and then the
+ * table as it is.
+ *
+ * @return int
+ *   The number of copies that were read wrong.
+ */
+static int check_damaged_texts(void) {
+  size_t length = sizeof(damaged_table_text) - 1;
+  return unit_test_damaged_texts("every damaged copy of a table, read as a table", damaged_table_text, length, check_damaged_copy, NULL);
+}
+
 /** {@inheritdoc} */
 int run_read_table_unit_tests(void) {
   int failures = check_tables();
@@ -540,6 +654,7 @@ int run_read_table_unit_tests(void) {
   failures += check_visitor_refusals();
   failures += check_context();
   failures += check_stream_stays_open();
+  failures += check_damaged_texts();
   if (failures > 0) {
     printf("%d checks of csv_read_table() failed.\n", failures);
     return EXIT_FAILURE;
