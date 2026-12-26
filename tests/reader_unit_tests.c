@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include <test.h>
 #include "../src/reader.h"
 #include "reader_unit_tests.h"
@@ -428,6 +429,428 @@ static int check_read_error(void) {
   return failures;
 }
 
+/**
+ * The table that the damaged-text test damages: a header, quoted cells, a
+ * doubled quote, a comma and a line end inside quotes, an empty cell, and
+ * lines that end with CR LF and with LF. It is 68 bytes, so every byte
+ * gives about ten damaged copies.
+ */
+static const char damaged_table_text[] = "city,country,note\r\n\"Quito, EC\",\"Ecu\"\"ador\",\r\nLima,Peru,\"by\nthe sea\"\n";
+
+/**
+ * Records kept from a first reading, so that they can be written again
+ * after the reader has moved on. The cells stand one after another in
+ * cell_text, each with a zero byte, and cell_offsets[i] is where the i-th
+ * cell starts.
+ */
+struct captured_table {
+
+  /**
+   * The number of records and of cells that the blocks hold.
+   *
+   * @var size_t capacity.
+   */
+  size_t capacity;
+
+  /**
+   * The number of records kept.
+   *
+   * @var size_t record_count.
+   */
+  size_t record_count;
+
+  /**
+   * The number of cells kept.
+   *
+   * @var size_t cell_count.
+   */
+  size_t cell_count;
+
+  /**
+   * The next free byte of cell_text.
+   *
+   * @var size_t text_position.
+   */
+  size_t text_position;
+
+  /**
+   * The number of bytes of cell_text.
+   *
+   * @var size_t text_capacity.
+   */
+  size_t text_capacity;
+
+  /**
+   * The number of cells of each record kept, in order.
+   *
+   * @var size_t *field_counts.
+   */
+  size_t *field_counts;
+
+  /**
+   * Where each cell starts in cell_text, in order.
+   *
+   * @var size_t *cell_offsets.
+   */
+  size_t *cell_offsets;
+
+  /**
+   * The length of each cell, in order.
+   *
+   * @var size_t *cell_lengths.
+   */
+  size_t *cell_lengths;
+
+  /**
+   * The cells, one after another, each with a zero byte.
+   *
+   * @var char *cell_text.
+   */
+  char *cell_text;
+};
+
+/**
+ * Free a table of kept records. NULL does nothing.
+ *
+ * @param struct captured_table *captured
+ *   The table.
+ */
+static void destroy_captured_table(struct captured_table *captured) {
+  if (captured == NULL) {
+    return;
+  }
+  // The blocks go first, then the table that holds their pointers.
+  allocator_free(captured->field_counts);
+  allocator_free(captured->cell_offsets);
+  allocator_free(captured->cell_lengths);
+  allocator_free(captured->cell_text);
+  allocator_free(captured);
+}
+
+/**
+ * Make room to keep the records of a copy of length bytes: one more entry
+ * than the copy has bytes, for a copy that is only delimiters, and room
+ * for every byte of the copy as cell text plus a zero byte for each cell.
+ *
+ * @param size_t copy_length
+ *   The length of the copy that will be read.
+ *
+ * @return struct captured_table*
+ *   The table, which destroy_captured_table() frees; NULL when there is
+ *   no memory left.
+ */
+static struct captured_table *create_captured_table(size_t copy_length) {
+  struct captured_table *captured = allocator_allocate(1, sizeof(struct captured_table));
+  if (captured == NULL) {
+    return NULL;
+  }
+  size_t entry_count = copy_length + 1;
+  size_t text_size = copy_length * 2 + 2;
+  captured->capacity = entry_count;
+  captured->record_count = 0;
+  captured->cell_count = 0;
+  captured->text_position = 0;
+  captured->text_capacity = text_size;
+  captured->field_counts = NULL;
+  captured->cell_offsets = NULL;
+  captured->cell_lengths = NULL;
+  captured->cell_text = NULL;
+  captured->field_counts = allocator_allocate(entry_count, sizeof(size_t));
+  if (captured->field_counts == NULL) {
+    destroy_captured_table(captured);
+    return NULL;
+  }
+  captured->cell_offsets = allocator_allocate(entry_count, sizeof(size_t));
+  if (captured->cell_offsets == NULL) {
+    destroy_captured_table(captured);
+    return NULL;
+  }
+  captured->cell_lengths = allocator_allocate(entry_count, sizeof(size_t));
+  if (captured->cell_lengths == NULL) {
+    destroy_captured_table(captured);
+    return NULL;
+  }
+  captured->cell_text = allocator_allocate(text_size, sizeof(char));
+  if (captured->cell_text == NULL) {
+    destroy_captured_table(captured);
+    return NULL;
+  }
+  // Fill the text block with a mark, so a byte that capture_record() never
+  // writes is seen as a wrong cell and not as leftover text.
+  for (size_t i = 0; i < text_size; i++) {
+    captured->cell_text[i] = '?';
+  }
+  return captured;
+}
+
+/**
+ * Keep one record, with its cells and their lengths, before the reader
+ * uses its memory for the next one.
+ *
+ * @param struct captured_table *captured
+ *   The table.
+ * @param const struct csv_record *record
+ *   The record.
+ *
+ * @return int
+ *   0 when the record was kept; 1 when it does not fit.
+ */
+static int capture_record(struct captured_table *captured, const struct csv_record *record) {
+  if (captured->record_count >= captured->capacity) {
+    return 1;
+  }
+  if (captured->cell_count + record->field_count > captured->capacity) {
+    return 1;
+  }
+  captured->field_counts[captured->record_count] = record->field_count;
+  captured->record_count++;
+  for (size_t i = 0; i < record->field_count; i++) {
+    size_t length = record->lengths[i];
+    size_t end_position = captured->text_position + length + 1;
+    if (end_position > captured->text_capacity) {
+      return 1;
+    }
+    captured->cell_offsets[captured->cell_count] = captured->text_position;
+    captured->cell_lengths[captured->cell_count] = length;
+    memcpy(captured->cell_text + captured->text_position, record->fields[i], length);
+    captured->text_position += length;
+    captured->cell_text[captured->text_position] = '\0';
+    captured->text_position++;
+    captured->cell_count++;
+  }
+  return 0;
+}
+
+/**
+ * Read a reader to its end, keeping every record it gives.
+ *
+ * @param struct csv_reader *reader
+ *   The reader.
+ * @param struct captured_table *captured
+ *   The table to keep the records in.
+ *
+ * @return int
+ *   0 when the reading ends, with the records kept; 1 when the reader
+ *   refuses with a non-empty reason; 2 when it does neither.
+ */
+static int capture_all(struct csv_reader *reader, struct captured_table *captured) {
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  while (status == CSV_RECORD) {
+    if (record == NULL) {
+      return 2;
+    }
+    if (capture_record(captured, record) != 0) {
+      return 2;
+    }
+    record = NULL;
+    status = csv_read_record(reader, &record);
+  }
+  // The reading has ended: asking again gives the same answer, with no record.
+  const struct csv_record earlier_record = {NULL, NULL, 0, 0, NULL};
+  const struct csv_record *again_record = &earlier_record;
+  enum csv_status again_status = csv_read_record(reader, &again_record);
+  if ((again_status != status) || (again_record != NULL)) {
+    return 2;
+  }
+  if (status == CSV_END) {
+    return 0;
+  }
+  if (status != CSV_FAILURE) {
+    return 2;
+  }
+  const char *error = csv_reader_error(reader);
+  if (error[0] == '\0') {
+    return 2;
+  }
+  return 1;
+}
+
+/**
+ * Tell whether a record of a second reading is the record kept at
+ * record_index, with the same cells and the same lengths.
+ *
+ * @param struct captured_table *captured
+ *   The kept records.
+ * @param const struct csv_record *record
+ *   The record of the second reading.
+ * @param size_t record_index
+ *   Which kept record it should be.
+ * @param size_t cell_index
+ *   Where its first cell stands in the kept cells.
+ *
+ * @return int
+ *   1 when the record is the kept one; otherwise 0.
+ */
+static int record_matches(struct captured_table *captured, const struct csv_record *record, size_t record_index, size_t cell_index) {
+  if (record_index >= captured->record_count) {
+    return 0;
+  }
+  if (record->field_count != captured->field_counts[record_index]) {
+    return 0;
+  }
+  for (size_t i = 0; i < record->field_count; i++) {
+    size_t stored_index = cell_index + i;
+    size_t length = record->lengths[i];
+    if (length != captured->cell_lengths[stored_index]) {
+      return 0;
+    }
+    const char *stored_cell = captured->cell_text + captured->cell_offsets[stored_index];
+    if (memcmp(stored_cell, record->fields[i], length) != 0) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+/**
+ * Read a stream of rewritten records, and compare each one with the kept
+ * records, in order.
+ *
+ * @param struct captured_table *captured
+ *   The kept records.
+ * @param FILE *stream
+ *   The rewritten stream, at its start.
+ *
+ * @return int
+ *   0 when every record is the kept one and the reading ends; otherwise 1.
+ */
+static int second_reading_matches(struct captured_table *captured, FILE *stream) {
+  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  if (reader == NULL) {
+    return 1;
+  }
+  size_t record_index = 0;
+  size_t cell_index = 0;
+  int matches = 1;
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  while ((status == CSV_RECORD) && (matches != 0)) {
+    if (record == NULL) {
+      matches = 0;
+    } else if (record_matches(captured, record, record_index, cell_index) == 0) {
+      matches = 0;
+    } else {
+      cell_index += captured->field_counts[record_index];
+      record_index++;
+      record = NULL;
+      status = csv_read_record(reader, &record);
+    }
+  }
+  int is_complete = (status == CSV_END) && (matches != 0) && (record_index == captured->record_count);
+  if (record != NULL) {
+    is_complete = 0;
+  }
+  csv_reader_destroy(reader);
+  return (is_complete != 0) ? 0 : 1;
+}
+
+/**
+ * Write the kept records to a stream with the library's own writer.
+ *
+ * @param FILE *stream
+ *   Where the records go.
+ * @param struct captured_table *captured
+ *   The kept records.
+ *
+ * @return int
+ *   0 when every record was written; otherwise 1.
+ */
+static int rewrite_captured(FILE *stream, struct captured_table *captured) {
+  size_t cell_index = 0;
+  for (size_t record_index = 0; record_index < captured->record_count; record_index++) {
+    size_t field_count = captured->field_counts[record_index];
+    const char **fields = allocator_allocate(captured->capacity, sizeof(const char *));
+    if (fields == NULL) {
+      return 1;
+    }
+    // The writer reads only field_count of them, but none is left unset.
+    for (size_t i = 0; i < captured->capacity; i++) {
+      fields[i] = NULL;
+    }
+    for (size_t i = 0; i < field_count; i++) {
+      fields[i] = captured->cell_text + captured->cell_offsets[cell_index];
+      cell_index++;
+    }
+    int write_status = csv_write_record(stream, NULL, fields, field_count);
+    allocator_free(fields);
+    if (write_status != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Check one damaged copy: the reading ends, a refusal has a reason, and
+ * an accepted copy reads back the same after being written again.
+ *
+ * @param const char *text
+ *   The copy, in a block of exactly length bytes.
+ * @param size_t length
+ *   How many bytes the copy has.
+ * @param void *context
+ *   Unused.
+ *
+ * @return int
+ *   0 when the copy was read as it should be; otherwise 1.
+ */
+static int check_damaged_copy(const char *text, size_t length, void *context) {
+  (void)context;
+  struct captured_table *captured = create_captured_table(length);
+  if (captured == NULL) {
+    return 1;
+  }
+  FILE *input_stream = unit_test_open_text(text, length);
+  if (input_stream == NULL) {
+    destroy_captured_table(captured);
+    return 1;
+  }
+  struct csv_reader *reader = csv_reader_create(input_stream, NULL, SIZE_MAX);
+  if (reader == NULL) {
+    fclose(input_stream);
+    destroy_captured_table(captured);
+    return 1;
+  }
+  int capture_status = capture_all(reader, captured);
+  csv_reader_destroy(reader);
+  fclose(input_stream);
+  if (capture_status == 2) {
+    destroy_captured_table(captured);
+    return 1;
+  }
+  if (capture_status == 1) {
+    // A refusal with a reason is the right answer for this copy.
+    destroy_captured_table(captured);
+    return 0;
+  }
+  FILE *output_stream = unit_test_open_text("", 0);
+  if (output_stream == NULL) {
+    destroy_captured_table(captured);
+    return 1;
+  }
+  int round_trip_status = rewrite_captured(output_stream, captured);
+  if (round_trip_status == 0) {
+    rewind(output_stream);
+    round_trip_status = second_reading_matches(captured, output_stream);
+  }
+  fclose(output_stream);
+  destroy_captured_table(captured);
+  return round_trip_status;
+}
+
+/**
+ * Give the reader every damaged copy of the table, and then the table as
+ * it is.
+ *
+ * @return int
+ *   The number of copies that were read wrong.
+ */
+static int check_damaged_texts(void) {
+  size_t length = sizeof(damaged_table_text) - 1;
+  return unit_test_damaged_texts("every damaged copy of a table", damaged_table_text, length, check_damaged_copy, NULL);
+}
+
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
   printf("From a file:\n");
@@ -441,6 +864,8 @@ int run_reader_unit_tests(void) {
   failures += check_refused_readers();
   failures += check_null_arguments();
   failures += check_read_error();
+  printf("With every damaged copy:\n");
+  failures += check_damaged_texts();
   if (failures > 0) {
     printf("%d checks of the reader failed.\n", failures);
     return EXIT_FAILURE;

@@ -2,4 +2,4 @@
 liballocator v1.0.0 public
 libstatemachine v1.0.0 public
 libprng v2.0.0 public tests
-libtest v1.0.0 public tests
+libtest v1.4.0 public tests
