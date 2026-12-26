@@ -715,7 +715,7 @@ static int record_matches(struct captured_table *captured, const struct csv_reco
  * @return int
  *   0 when every record is the kept one and the reading ends; otherwise 1.
  */
-static int second_reading_matches(struct captured_table *captured, FILE *stream) {
+static int compare_second_reading(struct captured_table *captured, FILE *stream) {
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   if (reader == NULL) {
     return 1;
@@ -832,7 +832,7 @@ static int check_damaged_copy(const char *text, size_t length, void *context) {
   int round_trip_status = rewrite_captured(output_stream, captured);
   if (round_trip_status == 0) {
     rewind(output_stream);
-    round_trip_status = second_reading_matches(captured, output_stream);
+    round_trip_status = compare_second_reading(captured, output_stream);
   }
   fclose(output_stream);
   destroy_captured_table(captured);

@@ -553,13 +553,6 @@ struct damaged_table_state {
   size_t expected_column_count;
 
   /**
-   * The number of rows given to the visitor.
-   *
-   * @var size_t row_count.
-   */
-  size_t row_count;
-
-  /**
    * 1 when the visitor was given a row with another number of cells;
    * otherwise 0.
    *
@@ -584,7 +577,6 @@ struct damaged_table_state {
 static int check_row_shape(const struct csv_record *row, void *context, char *reason) {
   (void)reason;
   struct damaged_table_state *state = context;
-  state->row_count++;
   if (row->field_count != state->expected_column_count) {
     state->saw_wrong_row = 1;
     return 1;
@@ -615,7 +607,6 @@ static int check_damaged_copy(const char *text, size_t length, void *context) {
   }
   struct damaged_table_state state;
   state.expected_column_count = sizeof(city_note_columns) / sizeof(city_note_columns[0]);
-  state.row_count = 0;
   state.saw_wrong_row = 0;
   char reason[CSV_TABLE_REASON_SIZE];
   // Fill the reason first, so a missing write is seen as a wrong reason.
