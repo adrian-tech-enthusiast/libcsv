@@ -269,8 +269,8 @@ static int check_null_arguments(void) {
   status = csv_write_record(stream, NULL, NULL, 1);
   int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0);
   failures += unit_test_report(SUBJECT, is_as_expected, "the cells are NULL");
-  rewind(stream);
-  status = csv_write_record(stream, NULL, NULL, 0);
+  status = fseek(stream, 0, SEEK_SET);
+  status += csv_write_record(stream, NULL, NULL, 0);
   is_as_expected = status == 0 && unit_test_stream_holds(stream, "\n", 1);
   failures += unit_test_report(SUBJECT, is_as_expected, "no cells may be NULL");
   fclose(stream);
@@ -355,7 +355,7 @@ static int check_failed_writes(void) {
   int failures = 0;
   for (size_t i = 0; i < RECORD_CASE_COUNT; i++) {
     int is_told = is_each_failure_told(&record_cases[i]);
-    failures += unit_test_report(SUBJECT, is_told, record_cases[i].name);
+    failures += unit_test_report("csv_write_record() on a full disk", is_told, record_cases[i].name);
   }
   return failures;
 }
@@ -414,7 +414,6 @@ int run_write_record_unit_tests(void) {
   failures += check_refused_formats();
   failures += check_null_arguments();
   failures += check_records_in_a_row();
-  printf("On a full disk:\n");
   failures += check_failed_writes();
   failures += check_record_after_a_failed_one();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

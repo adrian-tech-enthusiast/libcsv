@@ -33,7 +33,27 @@
 /**
  * Opens a stream that gives a text.
  */
-typedef FILE *(*text_opener)(const char *text, size_t length);
+typedef FILE *(*open_text_function)(const char *text, size_t length);
+
+/**
+ * From where the texts of a table come.
+ */
+struct text_source {
+
+  /**
+   * What is checked, for the lines that are printed.
+   *
+   * @var const char *subject.
+   */
+  const char *subject;
+
+  /**
+   * Opens the stream to read from.
+   *
+   * @var open_text_function open_stream.
+   */
+  open_text_function open_stream;
+};
 
 /**
  * A text, read with a limit.
@@ -189,41 +209,41 @@ static int gives_records_in_blocks(FILE *stream, const struct limited_text *limi
  *
  * @param const struct limited_text *limited
  *   The text, and its limit.
- * @param text_opener open_stream
- *   Opens the stream to read from.
+ * @param const struct text_source *source
+ *   From where the text comes.
  *
  * @return int
  *   The number of checks that failed: 0 or 1.
  */
-static int check_text(const struct limited_text *limited, text_opener open_stream) {
+static int check_text(const struct limited_text *limited, const struct text_source *source) {
   char bytes[MAX_TEXT_LENGTH];
   size_t length = copy_case_text(limited->text.text, bytes);
   int right_count = 0;
   for (size_t i = 0; i < BLOCK_SIZE_COUNT; i++) {
-    FILE *stream = open_stream(bytes, length);
+    FILE *stream = source->open_stream(bytes, length);
     if (stream == NULL) {
-      return unit_test_report(SUBJECT, 0, "a text can't be opened");
+      return unit_test_report(source->subject, 0, "a text can't be opened");
     }
     right_count += gives_records_in_blocks(stream, limited, block_sizes[i]);
     fclose(stream);
   }
-  return unit_test_report(SUBJECT, right_count == BLOCK_SIZE_COUNT, limited->text.name);
+  return unit_test_report(source->subject, right_count == BLOCK_SIZE_COUNT, limited->text.name);
 }
 
 /**
  * Read each text of the shared table, without a limit.
  *
- * @param text_opener open_stream
- *   Opens the stream to read from.
+ * @param const struct text_source *source
+ *   From where the texts come.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_texts(text_opener open_stream) {
+static int check_texts(const struct text_source *source) {
   int failures = 0;
   for (size_t i = 0; i < text_case_count; i++) {
     const struct limited_text limited = {.max_record_size = SIZE_MAX, .text = text_cases[i]};
-    failures += check_text(&limited, open_stream);
+    failures += check_text(&limited, source);
   }
   return failures;
 }
@@ -235,9 +255,10 @@ static int check_texts(text_opener open_stream) {
  *   The number of checks that failed.
  */
 static int check_limits(void) {
+  static const struct text_source file = {"csv_read_record() with a limit", unit_test_open_text};
   int failures = 0;
   for (size_t i = 0; i < sizeof(limited_texts) / sizeof(limited_texts[0]); i++) {
-    failures += check_text(&limited_texts[i], unit_test_open_text);
+    failures += check_text(&limited_texts[i], &file);
   }
   return failures;
 }
@@ -440,9 +461,9 @@ static int check_file_after_the_reader(void) {
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   int failures = check_missing_record(reader);
   csv_reader_destroy(reader);
-  rewind(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
   int first_byte = fgetc(stream);
-  failures += unit_test_report("csv_reader_destroy()", first_byte == 'a', "the file stays open");
+  failures += unit_test_report("csv_reader_destroy()", seek_status == 0 && first_byte == 'a', "the file stays open");
   fclose(stream);
   return failures;
 }
@@ -618,9 +639,8 @@ static int is_refused_or_comes_back(FILE *stream, FILE *copy) {
   if (first.status == CSV_FAILURE) {
     return 1;
   }
-  rewind(copy);
   struct reading second;
-  if (first.copy_status != 0 || !reads_file(copy, NULL, &second)) {
+  if (first.copy_status != 0 || fseek(copy, 0, SEEK_SET) != 0 || !reads_file(copy, NULL, &second)) {
     return 0;
   }
   return second.status == CSV_END && is_same_description(&first.description, &second.description);
@@ -653,11 +673,10 @@ static int check_damaged_copy(const char *text, size_t length, void *context) {
 
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
-  printf("From a file:\n");
-  int failures = check_texts(unit_test_open_text);
-  printf("From a pipe:\n");
-  failures += check_texts(unit_test_open_pipe);
-  printf("With a limit:\n");
+  static const struct text_source file = {"csv_read_record() from a file", unit_test_open_text};
+  static const struct text_source pipe = {"csv_read_record() from a pipe", unit_test_open_pipe};
+  int failures = check_texts(&file);
+  failures += check_texts(&pipe);
   failures += check_limits();
   printf("With another table:\n");
   failures += check_changed_tables();

@@ -9,8 +9,8 @@
 /**
  * Test what the library does when there is no memory: each allocation of each job
  * fails in turn, first only that one, and then all from that one on. Every
- * failure must be reported, and no block may be left. The counter of test_memory.h
- * makes them fail.
+ * failure must be reported, and no block may be left. The counter of the program makes
+ * them fail.
  *
  * @return int
  *   EXIT_SUCCESS when every test passes; otherwise EXIT_FAILURE.
