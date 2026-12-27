@@ -90,7 +90,8 @@ enum csv_byte_kind {
 };
 
 /**
- * What the parser does with a byte that it takes.
+ * What the parser does with a byte that it takes. The first action is 1, because 0 is
+ * STATE_MACHINE_REFUSED.
  */
 enum csv_byte_action {
 
@@ -362,7 +363,8 @@ const char *csv_refusal_describe(enum csv_refusal refusal);
 void csv_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]);
 
 /**
- * Free the record of a parser, but not the parser.
+ * Free the record of a parser, but not the parser. Why the text is refused stays, so
+ * csv_parser_write_reason() can still tell it.
  *
  * @param struct csv_parser *parser
  *   The parser.

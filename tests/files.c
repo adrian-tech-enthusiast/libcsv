@@ -15,6 +15,23 @@ FILE *open_text(const char *text) {
 }
 
 /** {@inheritdoc} */
+FILE *open_text_with_error(const char *text) {
+  char bytes[MAX_TEXT_LENGTH];
+  size_t length = copy_case_text(text, bytes);
+  FILE *stream = unit_test_open_pipe(bytes, length);
+  if (stream == NULL) {
+    return NULL;
+  }
+  // The stream can only be read, so this write fails, and the text stays as it is.
+  (void)fputc('x', stream);
+  if (ferror(stream) == 0) {
+    fclose(stream);
+    return NULL;
+  }
+  return stream;
+}
+
+/** {@inheritdoc} */
 int close_files(FILE *first, FILE *second) {
   int status = 0;
   if (first != NULL) {

@@ -62,6 +62,9 @@ static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KI
 /**
  * The states in which a text may end: all of them but one. A quoted cell needs its
  * closing quote.
+ *
+ * This list is for state_machine_check(). csv_parser_finish() has the same rule as one
+ * comparison, because it also names the line of the quote. A test keeps both together.
  */
 static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_CELL_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
 

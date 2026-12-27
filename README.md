@@ -26,8 +26,8 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
   character but a line break and a zero byte.
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
-- **A known header:** `csv_read_table()` checks the header name by name, gives each row to your
-  visitor with exactly the header's number of cells, and names the line of the first wrong row.
+- **A known header:** `csv_read_table()` checks the header name by name, gives your visitor
+  only rows with exactly the header's number of cells, and names the line of any other one.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Standards and papers
@@ -147,8 +147,11 @@ Error: line 5: the quote that opens here never closes.
   keep.
 - **An empty line is a record with no cells.** Rows may have different lengths: how many cells a row
   must have is your program's rule.
-- **The limit** counts the bytes of a record in the file, its quotes and delimiters too. Pass
-  `SIZE_MAX` for no limit.
+- **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
+  a record can take much more, because each cell has a pointer and a length. Pass `SIZE_MAX` for no
+  limit.
+- **From a pipe that stays open,** a record comes only when a whole block of the file is there, or
+  its end. A program that waits for an answer through one can wait for ever.
 
 When the header is known, `csv_read_table()` does the checking for you. This example writes a
 small table, then reads it back row by row:
@@ -159,21 +162,25 @@ small table, then reads it back row by row:
 #include <csv.h>
 
 /**
- * Print one row, and accept it.
+ * Print one row, but refuse one without a city.
  *
  * @param const struct csv_record *row
  *   The row.
  * @param void *context
  *   The context, unused.
  * @param char reason[CSV_REASON_SIZE]
- *   The reason, unused.
+ *   Receives the reason of a refusal.
  *
  * @return int
- *   0 always.
+ *   0 when the row is printed; 1 when it is refused.
  */
 static int print_row(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
   (void)context;
-  (void)reason;
+  if (row->lengths[0] == 0) {
+    // The library adds no line to a reason of yours.
+    (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: the city has no name", row->line_number);
+    return 1;
+  }
   printf("Line %zu:", row->line_number);
   for (size_t i = 0; i < row->field_count; i++) {
     printf(" [%s]", row->fields[i]);
@@ -218,7 +225,9 @@ Line 2: [Quito] [Ecuador]
 ```
 
 A row that does not match the header, or a header that is not the one given, ends the reading
-with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3`.
+with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3`. The table can
+have a limit for its records too, in its field `max_record_size`. Without one, a quote that is
+missing makes the rest of the file one cell in memory.
 
 To read one record that is in memory already:
 
@@ -235,7 +244,7 @@ csv_record_destroy(point);
 ```
 
 It gives NULL when the text is wrong, holds more than one record, or there is no memory left. The
-reason says which of them it was, and on which line.
+reason says which of them it was, and names the line of a mistake in the text.
 
 ### Example: write a table
 
@@ -273,10 +282,10 @@ const char *prices[] = {"1,50", "2,75"};
 int prices_status = csv_write_record(stdout, &format, prices, 2);
 ```
 
-The library doesn't open or close files. When you close one that you wrote, check what `fclose()`
-returns: on a full disk, the error may show only there. After a write that failed, the file may end
-with a part of a record, so `csv_write_record()` refuses the next ones, until you have repaired the
-end and called `clearerr()`.
+The library doesn't open or close files. A stream that has an error already is refused, for reading
+and for writing, until your program calls `clearerr()`. When you close one that you wrote, check
+what `fclose()` returns: on a full disk, the error may show only there. After a write that failed,
+the file may end with a part of a record, so repair its end before you call `clearerr()`.
 
 ### Compiling
 
@@ -313,7 +322,7 @@ functions have other arguments, and the compiler finds each place:
 
 | Version 1 | Version 2 |
 |---|---|
-| `csv_read_table(stream, columns, column_count, visitor, context, reason)` | `csv_read_table(stream, &table, reason)`: the four in the middle are the fields `columns`, `column_count`, `visit_row` and `context` of a `struct csv_table`. Its `format` can be left out |
+| `csv_read_table(stream, columns, column_count, visitor, context, reason)` | `csv_read_table(stream, &table, reason)`: the four in the middle are the fields `columns`, `column_count`, `visit_row` and `context` of a `struct csv_table`. Its `format` and its `max_record_size` can be left out |
 | `csv_parse_record(text, length, format)` | `csv_parse_record(text, length, format, reason)`: it says why it refuses a text, in a `char reason[CSV_REASON_SIZE]` of yours |
 | `CSV_TABLE_REASON_SIZE` | `CSV_REASON_SIZE`, with the same size |
 
@@ -322,6 +331,8 @@ Here the compiler finds nothing, but the library does something else:
 - **`csv_write_record()` refuses a stream with an error.** After a write that failed, version 1 put
   the next record right behind the half one, and returned 0. A program that repairs the end of its
   file itself calls `clearerr()` before it writes on.
+- **A reader refuses a stream with an error** before the first record. Version 1 gave all records,
+  and then said that the file can't be read.
 - **The last byte of a reason becomes 0** after each call of your function for a row. A reason of
   256 bytes without an end was read beyond its room before.
 
