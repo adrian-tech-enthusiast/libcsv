@@ -117,9 +117,9 @@ struct visitor_case {
   /**
    * The function. Its context is the number of its calls.
    *
-   * @var csv_table_visitor visit_row.
+   * @var csv_visit_row_function visit_row.
    */
-  csv_table_visitor visit_row;
+  csv_visit_row_function visit_row;
 
   /**
    * How many of the three rows it gets.

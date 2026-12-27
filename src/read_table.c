@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "format.h"
+#include "refusal.h"
 
 /**
  * The reading of one table: what the caller of csv_read_table() gave, and the reader.
@@ -62,7 +63,7 @@ static int columns_are_named(const struct csv_table *table) {
  * @return const char*
  *   What is wrong with the first one; NULL when all are fine.
  */
-static const char *find_wrong_field(const struct csv_table *table) {
+static const char* find_wrong_field(const struct csv_table *table) {
   if (table->columns == NULL) {
     return "the list of columns is NULL";
   }
@@ -76,7 +77,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
     return "a column name is NULL";
   }
   struct csv_format checked_format;
-  if (csv_format_check(table->format, &checked_format) != 0) {
+  if (csv_internal_format_check(table->format, &checked_format) != 0) {
     return CSV_FORMAT_REASON;
   }
   return NULL;
@@ -85,7 +86,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
 /**
  * Look for an argument that csv_read_table() can't work with.
  *
- * @param FILE *stream
+ * @param const FILE *stream
  *   The file.
  * @param const struct csv_table *table
  *   The table.
@@ -93,7 +94,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
  * @return const char*
  *   What is wrong with the first one; NULL when both are fine.
  */
-static const char *find_wrong_argument(FILE *stream, const struct csv_table *table) {
+static const char* find_wrong_argument(const FILE *stream, const struct csv_table *table) {
   if (stream == NULL) {
     return "the stream is NULL";
   }
@@ -115,7 +116,7 @@ static const char *find_wrong_argument(FILE *stream, const struct csv_table *tab
  *   1 always.
  */
 static int refuse_table(const struct table_reading *reading, const char *reason) {
-  (void)snprintf(reading->reason, CSV_REASON_SIZE, "%s", reason);
+  csv_internal_copy_reason(reason, reading->reason);
   return 1;
 }
 
@@ -146,11 +147,13 @@ static int refuse_as_reader(const struct table_reading *reading) {
  */
 static int check_header(const struct table_reading *reading, const struct csv_record *header) {
   if (header->field_count != reading->table->column_count) {
+    // It fits, with three numbers of 20 digits: this is the longest reason.
     (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header has %zu cells, and %zu are expected", header->line_number, header->field_count, reading->table->column_count);
     return 1;
   }
   for (size_t i = 0; i < reading->table->column_count; i++) {
     if (strcmp(header->fields[i], reading->table->columns[i]) != 0) {
+      // It fits, with two numbers of 20 digits.
       (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header cell %zu is not the expected name", header->line_number, i + 1);
       return 1;
     }
@@ -171,6 +174,7 @@ static int check_header(const struct table_reading *reading, const struct csv_re
  */
 static int check_row(const struct table_reading *reading, const struct csv_record *row) {
   if (row->field_count != reading->table->column_count) {
+    // It fits, with three numbers of 20 digits.
     (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: it has %zu cells, and the header has %zu", row->line_number, row->field_count, reading->table->column_count);
     return 1;
   }
@@ -198,7 +202,7 @@ static int visit_row(const struct table_reading *reading, const struct csv_recor
     return 0;
   }
   if (reading->reason[0] == '\0') {
-    (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the visitor refused the row", row->line_number);
+    csv_internal_write_line_reason(row->line_number, "the visitor refused the row", reading->reason);
   }
   return 1;
 }

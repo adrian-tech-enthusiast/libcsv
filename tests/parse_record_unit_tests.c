@@ -33,7 +33,7 @@
  * @return struct csv_record*
  *   The record; NULL when the text is refused.
  */
-static struct csv_record *parse_case(const struct text_case *text_case, char reason[CSV_REASON_SIZE]) {
+static struct csv_record* parse_case(const struct text_case *text_case, char reason[CSV_REASON_SIZE]) {
   // The text ends where its block ends, so Valgrind reports a byte read after
   // it. One byte before it gives an empty text an address too.
   size_t block_size = strlen(text_case->text) + 1;

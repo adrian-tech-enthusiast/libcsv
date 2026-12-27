@@ -12,7 +12,7 @@
  *
  * The cells lie one after another in the text, each with a zero byte after it.
  * The text can move while it grows, so the record's fields are set only by
- * csv_record_builder_finish().
+ * csv_internal_record_builder_finish().
  */
 struct csv_record_builder {
 
@@ -65,7 +65,21 @@ struct csv_record_builder {
  * @param struct csv_record_builder *builder
  *   The builder.
  */
-void csv_record_builder_init(struct csv_record_builder *builder);
+void csv_internal_record_builder_init(struct csv_record_builder *builder);
+
+/**
+ * Take the room for the record of a text whose length is known, so that it doesn't grow in
+ * small steps while the text is read. Only a text of 4096 bytes or more still grows.
+ *
+ * @param struct csv_record_builder *builder
+ *   The builder, which has no blocks yet.
+ * @param size_t text_length
+ *   The length of the text.
+ *
+ * @return int
+ *   0 on success; 1 when there is no memory left.
+ */
+int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length);
 
 /**
  * Start a new record, and forget the last one.
@@ -75,7 +89,7 @@ void csv_record_builder_init(struct csv_record_builder *builder);
  * @param size_t line_number
  *   The line that the record starts on.
  */
-void csv_record_builder_start(struct csv_record_builder *builder, size_t line_number);
+void csv_internal_record_builder_start(struct csv_record_builder *builder, size_t line_number);
 
 /**
  * Add a byte to the open cell.
@@ -88,7 +102,7 @@ void csv_record_builder_start(struct csv_record_builder *builder, size_t line_nu
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-int csv_record_builder_add_byte(struct csv_record_builder *builder, char byte);
+int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, char byte);
 
 /**
  * End the open cell. The next byte starts another one.
@@ -99,7 +113,7 @@ int csv_record_builder_add_byte(struct csv_record_builder *builder, char byte);
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-int csv_record_builder_end_cell(struct csv_record_builder *builder);
+int csv_internal_record_builder_end_cell(struct csv_record_builder *builder);
 
 /**
  * Point each field of the record at its cell, once the last cell has ended.
@@ -107,7 +121,7 @@ int csv_record_builder_end_cell(struct csv_record_builder *builder);
  * @param struct csv_record_builder *builder
  *   The builder.
  */
-void csv_record_builder_finish(struct csv_record_builder *builder);
+void csv_internal_record_builder_finish(struct csv_record_builder *builder);
 
 /**
  * Free the blocks of a builder, but not the builder.
@@ -115,6 +129,6 @@ void csv_record_builder_finish(struct csv_record_builder *builder);
  * @param struct csv_record_builder *builder
  *   The builder.
  */
-void csv_record_builder_clear(struct csv_record_builder *builder);
+void csv_internal_record_builder_clear(struct csv_record_builder *builder);
 
 #endif // RECORD_H

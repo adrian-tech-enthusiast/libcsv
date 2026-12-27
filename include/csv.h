@@ -15,7 +15,7 @@
 /**
  * The room for the reason of a refusal, with its closing zero byte. The longest reason
  * that the library writes, with three numbers of 20 digits, takes 108 bytes. The rest is
- * for the reasons of a program's own csv_table_visitor.
+ * for the reasons of a program's own csv_visit_row_function.
  */
 #define CSV_REASON_SIZE 256
 
@@ -174,7 +174,7 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
  *   The reader, which csv_reader_destroy() frees; NULL when an argument is
  *   refused or there is no memory left.
  */
-struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
+struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
 
 /**
  * Read the next record.
@@ -182,6 +182,13 @@ struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *form
  * It follows rules 1, 2 and 4 to 7 of RFC 4180, section 2, and accepts more: a line
  * that ends with an LF alone, records of different lengths, and a quote inside a
  * cell without quotes, which is text.
+ *
+ * The last record needs no line break (rule 2), and nothing tells the caller that it is
+ * missing. Such a file can be complete, or its writer has stopped in the middle: then 12.5
+ * can be the beginning of 12.57. The reader can't know which of the two it is.
+ * csv_write_record() ends each record with an LF, so a caller who knows that it wrote the
+ * file can look at the last byte. Before more records are added, that line has to end:
+ * file_extend() of libfile does it.
  *
  * After CSV_END or CSV_FAILURE, every later call gives the same answer. A NULL
  * record_out is a failure like any other.
@@ -209,7 +216,7 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
  *   refused. Two reasons are about the call, and have no line: that there was no
  *   record_out, and "there is no reader" for NULL. The reader owns the text.
  */
-const char *csv_reader_error(const struct csv_reader *reader);
+const char* csv_reader_error(const struct csv_reader *reader);
 
 /**
  * Free a reader and the record it holds. The file stays open.
@@ -241,7 +248,7 @@ void csv_reader_destroy(struct csv_reader *reader);
  *   The record, which csv_record_destroy() frees; NULL when an argument or the
  *   text is refused, or there is no memory left. A reason of NULL is refused too.
  */
-struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]);
+struct csv_record* csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]);
 
 /**
  * Free a record that csv_parse_record() gave.
@@ -272,7 +279,7 @@ void csv_record_destroy(struct csv_record *record);
  *   0 to accept the row; every other number refuses it. Then csv_read_table() keeps what
  *   was written into the reason, or writes its own when nothing was.
  */
-typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
+typedef int (*csv_visit_row_function)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
 
 /**
  * A table whose header is known, and what happens with its rows. A field that is left
@@ -298,9 +305,9 @@ struct csv_table {
   /**
    * Handles each row after the header. NULL is refused.
    *
-   * @var csv_table_visitor visit_row.
+   * @var csv_visit_row_function visit_row.
    */
-  csv_table_visitor visit_row;
+  csv_visit_row_function visit_row;
 
   /**
    * Handed to visit_row as it is. It may be left out.
@@ -333,6 +340,9 @@ struct csv_table {
  * The header must hold the names of the table in their order, and nothing else. Each
  * row must have exactly column_count cells, so an empty line is refused. Reading stops
  * at the first refusal, and nothing is printed.
+ *
+ * The last row needs no line break, and visit_row isn't told that it is missing. Its last
+ * cell can be complete or only a beginning, as csv_read_record() says.
  *
  * @param FILE *stream
  *   The file, as for csv_reader_create(). The caller opens and closes it, and doesn't

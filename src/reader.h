@@ -104,6 +104,6 @@ struct csv_reader {
  *   The reader, which csv_reader_destroy() frees; NULL when an argument is
  *   refused or there is no memory left.
  */
-struct csv_reader *csv_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size);
+struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size);
 
 #endif // READER_H

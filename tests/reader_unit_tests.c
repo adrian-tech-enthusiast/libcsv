@@ -15,6 +15,7 @@
 #include <test.h>
 #include <unistd.h>
 #include "../src/reader.h"
+#include "../src/rules.h"
 #include "files.h"
 #include "reader_unit_tests.h"
 #include "reading.h"
@@ -33,7 +34,7 @@
 /**
  * Opens a stream that gives a text.
  */
-typedef FILE *(*open_text_function)(const char *text, size_t length);
+typedef FILE* (*open_text_function)(const char *text, size_t length);
 
 /**
  * From where the texts of a table come.
@@ -194,7 +195,7 @@ static int gives_records(struct csv_reader *reader, const struct text_case *text
  *   1 when it does; otherwise 0, and the reason that was given is printed.
  */
 static int gives_records_in_blocks(FILE *stream, const struct limited_text *limited, size_t block_size) {
-  struct csv_reader *reader = csv_reader_create_with_block(stream, limited->text.format, limited->max_record_size, block_size);
+  struct csv_reader *reader = csv_internal_reader_create_with_block(stream, limited->text.format, limited->max_record_size, block_size);
   int is_as_expected = gives_records(reader, &limited->text);
   if (is_as_expected == 0) {
     const char *error = csv_reader_error(reader);
@@ -342,7 +343,7 @@ static int is_change_right(size_t number) {
   struct state_machine_transition entries[CSV_STATE_COUNT * CSV_KIND_COUNT];
   const struct state_machine_room room = {.entries = entries, .entry_count = sizeof(entries) / sizeof(entries[0])};
   struct state_machine_change change;
-  if (state_machine_make_change(&csv_machine, number, &room, &change) != 0) {
+  if (state_machine_make_change(&csv_internal_machine, number, &room, &change) != 0) {
     printf("Change %zu can't be made.\n", number);
     return 0;
   }
@@ -361,14 +362,14 @@ static int is_change_right(size_t number) {
  *   The number of checks that failed.
  */
 static int check_changed_tables(void) {
-  int is_right = are_texts_right(&csv_machine);
-  int failures = unit_test_report("csv_machine", is_right, "every text, with the table as it is");
-  size_t change_count = state_machine_count_changes(&csv_machine);
+  int is_right = are_texts_right(&csv_internal_machine);
+  int failures = unit_test_report("csv_internal_machine", is_right, "every text, with the table as it is");
+  size_t change_count = state_machine_count_changes(&csv_internal_machine);
   size_t right_count = 0;
   for (size_t i = 0; i < change_count; i++) {
     right_count += (size_t)is_change_right(i);
   }
-  return failures + unit_test_report("csv_machine", change_count > 0 && right_count == change_count, "the texts notice each change of an entry that a caller can see");
+  return failures + unit_test_report("csv_internal_machine", change_count > 0 && right_count == change_count, "the texts notice each change of an entry that a caller can see");
 }
 
 /**
@@ -406,7 +407,7 @@ static int check_refused_readers(void) {
   failures += check_no_reader(reader, "the format is refused");
   reader = csv_reader_create(stream, NULL, 0);
   failures += check_no_reader(reader, "the limit is 0");
-  reader = csv_reader_create_with_block(stream, NULL, 1, 0);
+  reader = csv_internal_reader_create_with_block(stream, NULL, 1, 0);
   failures += check_no_reader(reader, "the block has no bytes");
   fclose(stream);
   return failures;

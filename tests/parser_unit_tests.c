@@ -9,6 +9,8 @@
 #include <string.h>
 #include <test.h>
 #include "../src/parser.h"
+#include "../src/refusal.h"
+#include "../src/rules.h"
 #include "parser_unit_tests.h"
 
 /**
@@ -17,11 +19,11 @@
 struct reason_case {
 
   /**
-   * The refusal.
+   * The kind of the refusal.
    *
-   * @var enum csv_refusal refusal.
+   * @var enum csv_refusal_kind kind.
    */
-  enum csv_refusal refusal;
+  enum csv_refusal_kind kind;
 
   /**
    * The reason.
@@ -44,7 +46,7 @@ static const struct reason_case reason_cases[] = {
   {CSV_REFUSAL_NO_MEMORY, "there is no memory left for the record"},
   {CSV_REFUSAL_SECOND_RECORD, "there is text after the record"},
   {CSV_REFUSAL_READ_ERROR, "the file can't be read"},
-  {(enum csv_refusal)(CSV_REFUSAL_READ_ERROR + 1), "it is refused"},
+  {(enum csv_refusal_kind)(CSV_REFUSAL_READ_ERROR + 1), "it is refused"},
 };
 
 /**
@@ -56,11 +58,11 @@ static const struct reason_case reason_cases[] = {
  */
 static int check_machine(void) {
   unsigned char marks[CSV_STATE_COUNT];
-  struct state_machine_finding finding = state_machine_check(&csv_machine, marks, sizeof(marks));
+  struct state_machine_finding finding = state_machine_check(&csv_internal_machine, marks, sizeof(marks));
   if (finding.problem != STATE_MACHINE_NO_PROBLEM) {
     printf("Problem %d in state %d, with the kind %d.\n", (int)finding.problem, finding.state, finding.event);
   }
-  return unit_test_report("csv_machine", (finding.problem == STATE_MACHINE_NO_PROBLEM), "the table has no problem");
+  return unit_test_report("csv_internal_machine", (finding.problem == STATE_MACHINE_NO_PROBLEM), "the table has no problem");
 }
 
 /**
@@ -73,8 +75,8 @@ static int check_machine(void) {
  *   1 when it does; otherwise 0.
  */
 static int is_end_state(int state) {
-  for (int i = 0; i < csv_machine.end_count; i++) {
-    if (csv_machine.end_states[i] == state) {
+  for (int i = 0; i < csv_internal_machine.end_count; i++) {
+    if (csv_internal_machine.end_states[i] == state) {
       return 1;
     }
   }
@@ -92,17 +94,17 @@ static int check_end_states(void) {
   int wrong_count = 0;
   for (int state = 0; state < CSV_STATE_COUNT; state++) {
     struct csv_parser parser;
-    csv_parser_init(&parser, &format, SIZE_MAX);
+    csv_internal_parser_init(&parser, &format, SIZE_MAX);
     parser.state = state;
-    enum csv_parser_result result = csv_parser_finish(&parser);
-    csv_parser_clear(&parser);
+    enum csv_parser_result result = csv_internal_parser_finish(&parser);
+    csv_internal_parser_clear(&parser);
     int may_end = result != CSV_PARSER_REFUSED;
     if (may_end != is_end_state(state)) {
       printf("A text that ends in state %d is answered with %d.\n", state, (int)result);
       wrong_count++;
     }
   }
-  return unit_test_report("csv_parser_finish()", wrong_count == 0, "a text may end where the table says, and nowhere else");
+  return unit_test_report("csv_internal_parser_finish()", wrong_count == 0, "a text may end where the table says, and nowhere else");
 }
 
 /** {@inheritdoc} */
@@ -111,9 +113,9 @@ int run_parser_unit_tests(void) {
   int failures = check_machine();
   failures += check_end_states();
   for (size_t i = 0; i < case_count; i++) {
-    const char *reason = csv_refusal_describe(reason_cases[i].refusal);
+    const char *reason = csv_internal_refusal_describe(reason_cases[i].kind);
     int is_same = strcmp(reason, reason_cases[i].reason) == 0;
-    failures += unit_test_report("csv_refusal_describe()", is_same, reason_cases[i].reason);
+    failures += unit_test_report("csv_internal_refusal_describe()", is_same, reason_cases[i].reason);
   }
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

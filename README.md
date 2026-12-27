@@ -150,6 +150,12 @@ Error: line 5: the quote that opens here never closes.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
   a record can take much more, because each cell has a pointer and a length. Pass `SIZE_MAX` for no
   limit.
+- **A last line without a line break** is a record too, and nothing tells your program that the
+  line break is missing. Such a file can be complete, or its writer has stopped in the middle: then
+  `12.5` can be the beginning of `12.57`. The reader can't know which of the two it is.
+  `csv_write_record()` ends each record with an LF, so when you know that it wrote the file, look at
+  the last byte. Before your program adds records, that line has to end: `file_extend()` of
+  [libfile](https://github.com/adrian-tech-enthusiast/libfile) does it.
 - **From a pipe that stays open,** a record comes only when a whole block of the file is there, or
   its end. A program that waits for an answer through one can wait for ever.
 
@@ -200,12 +206,12 @@ int main(void) {
   // NULL is a comma and a double quote.
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
-  if (status != 0) {
+  // Back to the start. What is still in the buffer is written here, and that can fail too.
+  if (status != 0 || fseek(stream, 0, SEEK_SET) != 0) {
     fclose(stream);
     fprintf(stderr, "Error: the table can't be written.\n");
     return EXIT_FAILURE;
   }
-  rewind(stream);
   const struct csv_table table = {.columns = header, .column_count = 2, .visit_row = print_row};
   char reason[CSV_REASON_SIZE];
   int read_status = csv_read_table(stream, &table, reason);
@@ -314,6 +320,35 @@ Each function is described in [`include/csv.h`](include/csv.h):
 | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | `csv_write_record()` | writes one record, and ends its line |
 | `csv_read_table()` | reads a table whose header is known, row by row |
+
+## How it is built
+
+Each file of `src/` is one part, and each one calls only those above it. The first five are for the
+library itself:
+
+| File | What it does |
+|---|---|
+| `rules.c` | has the rules of CSV as one table: what each kind of byte does in each state |
+| `format.c` | checks the delimiter and the quote, and finds the byte-order mark |
+| `refusal.c` | says why a text is refused, and on which line |
+| `record.c` | has the memory of a record, which grows with it. A program calls only `csv_record_destroy()` of it |
+| `parser.c` | takes the bytes of a text one after another, and tells when a record is complete |
+| `parse_record.c` | reads the one record of a text |
+| `reader.c` | reads a file in blocks, and gives its records one after another |
+| `read_table.c` | reads a table whose header is known, and gives each row to your function |
+| `write_record.c` | writes one record, with quotes around the cells that need them |
+
+So `csv_read_table()` in `read_table.c` creates a reader, and checks each record that comes back.
+`reader.c` reads the file in blocks, and hands the bytes to `parser.c`. That looks up in `rules.c`
+what each byte does, and lets `record.c` keep it. When the rules have no place for a byte,
+`refusal.c` writes why, and the reading ends. `csv_parse_record()` goes the same way without a
+reader. `csv_write_record()` needs only `format.c`.
+
+## From version 2 to version 3
+
+`csv_table_visitor` is `csv_visit_row_function` now, the type of the function that gets each row. A
+program that only hands its function over in `visit_row` compiles as before. The compiler finds each
+place that names the type.
 
 ## From version 1 to version 2
 
