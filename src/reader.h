@@ -8,12 +8,6 @@
 #include "parser.h"
 
 /**
- * The room for the reason of a refusal with its zero byte. The longest one is that of a
- * record that is too large: with two numbers of 20 digits, it takes 97 bytes.
- */
-#define CSV_READER_ERROR_SIZE 128
-
-/**
  * A reader: it gives a file to its parser, one block after another.
  */
 struct csv_reader {
@@ -85,9 +79,9 @@ struct csv_reader {
   /**
    * The reason of the refusal; empty without one.
    *
-   * @var char error[CSV_READER_ERROR_SIZE].
+   * @var char error[CSV_REASON_SIZE].
    */
-  char error[CSV_READER_ERROR_SIZE];
+  char error[CSV_REASON_SIZE];
 };
 
 /**

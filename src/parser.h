@@ -156,6 +156,11 @@ enum csv_refusal {
   CSV_REFUSAL_NO_MEMORY,
 
   /**
+   * It goes on after its one record.
+   */
+  CSV_REFUSAL_SECOND_RECORD,
+
+  /**
    * The file that the text comes from can't be read.
    */
   CSV_REFUSAL_READ_ERROR
@@ -345,6 +350,16 @@ enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_ref
  *   that is no refusal, "it is refused".
  */
 const char *csv_refusal_describe(enum csv_refusal refusal);
+
+/**
+ * Write the reason of a refusal with its line, such as "line 3: it holds a zero byte".
+ *
+ * @param const struct csv_parser *parser
+ *   The parser, which has refused its text.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Receives the reason.
+ */
+void csv_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]);
 
 /**
  * Free the record of a parser, but not the parser.

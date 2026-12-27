@@ -2,38 +2,11 @@
  * @file record.c
  * @brief The memory of a record: three blocks that grow with it.
  */
-#include <stdint.h>
 #include <allocator.h>
 #include "record.h"
 
 /**
- * The room for the text of the first record: more than most lines need.
- */
-#define FIRST_TEXT_CAPACITY 256
-
-/**
- * The room for the cells of the first record: more than most tables have.
- */
-#define FIRST_FIELD_CAPACITY 16
-
-/**
- * Give the room that a full block gets: twice as much.
- *
- * @param size_t capacity
- *   The number of elements it has room for.
- *
- * @return size_t
- *   Twice the capacity; 0, which no block can have, when a size_t can't say it.
- */
-static size_t double_capacity(size_t capacity) {
-  if (capacity > SIZE_MAX / 2) {
-    return 0;
-  }
-  return capacity * 2;
-}
-
-/**
- * Make room for more text.
+ * Make sure that one more byte of text has room.
  *
  * @param struct csv_record_builder *builder
  *   The builder.
@@ -41,48 +14,16 @@ static size_t double_capacity(size_t capacity) {
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-static int grow_text(struct csv_record_builder *builder) {
-  size_t capacity = FIRST_TEXT_CAPACITY;
-  if (builder->text_capacity > 0) {
-    capacity = double_capacity(builder->text_capacity);
+static int make_room_for_byte(struct csv_record_builder *builder) {
+  // A call of the allocator for each byte would take 1.6 times as long.
+  if (builder->text_length < builder->text_capacity) {
+    return 0;
   }
-  // A capacity of 0 is refused here too.
-  char *text = allocator_resize(builder->record.text, capacity, sizeof(char));
+  char *text = allocator_make_room(builder->record.text, builder->text_length, &builder->text_capacity, sizeof(char));
   if (text == NULL) {
     return 1;
   }
   builder->record.text = text;
-  builder->text_capacity = capacity;
-  return 0;
-}
-
-/**
- * Make room for more cells.
- *
- * @param struct csv_record_builder *builder
- *   The builder.
- *
- * @return int
- *   0 on success; 1 when there is no memory left.
- */
-static int grow_fields(struct csv_record_builder *builder) {
-  size_t capacity = FIRST_FIELD_CAPACITY;
-  if (builder->field_capacity > 0) {
-    capacity = double_capacity(builder->field_capacity);
-  }
-  // A capacity of 0, or one whose bytes a size_t can't say, is refused here too.
-  const char **fields = allocator_resize(builder->record.fields, capacity, sizeof(char *));
-  if (fields == NULL) {
-    return 1;
-  }
-  builder->record.fields = fields;
-  // When this one fails, the fields only have more room than they use.
-  size_t *lengths = allocator_resize(builder->record.lengths, capacity, sizeof(size_t));
-  if (lengths == NULL) {
-    return 1;
-  }
-  builder->record.lengths = lengths;
-  builder->field_capacity = capacity;
   return 0;
 }
 
@@ -96,26 +37,22 @@ static int grow_fields(struct csv_record_builder *builder) {
  *   0 on success; 1 when there is no memory left.
  */
 static int make_room_for_cell(struct csv_record_builder *builder) {
-  if (builder->record.field_count < builder->field_capacity) {
+  // The lengths get their room last, so both arrays have it.
+  if (builder->record.field_count < builder->length_capacity) {
     return 0;
   }
-  return grow_fields(builder);
-}
-
-/**
- * Make sure that one more byte of text has room.
- *
- * @param struct csv_record_builder *builder
- *   The builder.
- *
- * @return int
- *   0 on success; 1 when there is no memory left.
- */
-static int make_room_for_byte(struct csv_record_builder *builder) {
-  if (builder->text_length < builder->text_capacity) {
-    return 0;
+  struct csv_record *record = &builder->record;
+  const char **fields = allocator_make_room(record->fields, record->field_count, &builder->field_capacity, sizeof(char *));
+  if (fields == NULL) {
+    return 1;
   }
-  return grow_text(builder);
+  record->fields = fields;
+  size_t *lengths = allocator_make_room(record->lengths, record->field_count, &builder->length_capacity, sizeof(size_t));
+  if (lengths == NULL) {
+    return 1;
+  }
+  record->lengths = lengths;
+  return 0;
 }
 
 /**
@@ -137,6 +74,7 @@ void csv_record_builder_init(struct csv_record_builder *builder) {
   builder->record.text = NULL;
   builder->text_capacity = 0;
   builder->field_capacity = 0;
+  builder->length_capacity = 0;
   csv_record_builder_start(builder, 0);
 }
 

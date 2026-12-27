@@ -1,3 +1,8 @@
+/**
+ * @file read_table_unit_tests.h
+ * @brief The function that runs the tests of csv_read_table().
+ */
+
 #ifndef READ_TABLE_UNIT_TESTS_H
 #define READ_TABLE_UNIT_TESTS_H
 

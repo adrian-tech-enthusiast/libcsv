@@ -1,3 +1,8 @@
+/**
+ * @file text_cases.c
+ * @brief The texts that several tests read, and how a record is described.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include "text_cases.h"
@@ -108,7 +113,7 @@ static void append(struct description *description, const char *bytes, size_t le
 /** {@inheritdoc} */
 size_t copy_case_text(const char *text, char *copy) {
   size_t length = 0;
-  while ((text[length] != '\0') && (length < MAX_TEXT_LENGTH)) {
+  while (text[length] != '\0' && length < MAX_TEXT_LENGTH) {
     copy[length] = (text[length] == '@') ? '\0' : text[length];
     length++;
   }

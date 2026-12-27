@@ -1,3 +1,8 @@
+/**
+ * @file parse_record_unit_tests.h
+ * @brief The function that runs the tests of csv_parse_record().
+ */
+
 #ifndef PARSE_RECORD_UNIT_TESTS_H
 #define PARSE_RECORD_UNIT_TESTS_H
 

@@ -1,3 +1,8 @@
+/**
+ * @file random_unit_tests.h
+ * @brief The function that runs the tests with random records and texts.
+ */
+
 #ifndef RANDOM_UNIT_TESTS_H
 #define RANDOM_UNIT_TESTS_H
 

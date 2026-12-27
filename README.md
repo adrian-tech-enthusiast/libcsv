@@ -56,7 +56,7 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.1.0) or later | gives the memory, and lets your program replace where it comes from |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into this
@@ -197,8 +197,9 @@ int main(void) {
     return EXIT_FAILURE;
   }
   rewind(stream);
-  char reason[CSV_TABLE_REASON_SIZE];
-  int read_status = csv_read_table(stream, header, 2, print_row, NULL, reason);
+  const struct csv_table table = {.columns = header, .column_count = 2, .visit_row = print_row};
+  char reason[CSV_REASON_SIZE];
+  int read_status = csv_read_table(stream, &table, reason);
   fclose(stream);
   if (read_status != 0) {
     fprintf(stderr, "Error: %s.\n", reason);
@@ -220,14 +221,19 @@ with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3
 To read one record that is in memory already:
 
 ```c
-struct csv_record *point = csv_parse_record("3.5,\"4,5\"", 9, NULL);
-if (point != NULL) {
+const char *text = "3.5,\"4,5\"";
+char text_reason[CSV_REASON_SIZE];
+struct csv_record *point = csv_parse_record(text, strlen(text), NULL, text_reason);
+if (point == NULL) {
+  fprintf(stderr, "Error: %s.\n", text_reason);
+} else {
   printf("%s and %s\n", point->fields[0], point->fields[1]);
 }
 csv_record_destroy(point);
 ```
 
-It gives NULL when the text is wrong, holds more than one record, or there is no memory left.
+It gives NULL when the text is wrong, holds more than one record, or there is no memory left. The
+reason says which of them it was, and on which line.
 
 ### Example: write a table
 
@@ -266,7 +272,9 @@ int prices_status = csv_write_record(stdout, &format, prices, 2);
 ```
 
 The library doesn't open or close files. When you close one that you wrote, check what `fclose()`
-returns: on a full disk, the error may show only there.
+returns: on a full disk, the error may show only there. After a write that failed, the file may end
+with a part of a record, so `csv_write_record()` refuses the next ones, until you have repaired the
+end and called `clearerr()`.
 
 ### Compiling
 

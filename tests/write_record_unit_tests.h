@@ -1,3 +1,8 @@
+/**
+ * @file write_record_unit_tests.h
+ * @brief The function that runs the tests of csv_write_record().
+ */
+
 #ifndef WRITE_RECORD_UNIT_TESTS_H
 #define WRITE_RECORD_UNIT_TESTS_H
 

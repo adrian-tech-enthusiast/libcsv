@@ -1,3 +1,13 @@
+/**
+ * @file write_record_unit_tests.c
+ * @brief The tests of csv_write_record(): its cells, its refusals and its errors.
+ */
+
+/**
+ * fmemopen() is a function of POSIX.
+ */
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +24,11 @@
  * The most cells in a record of these tests.
  */
 #define MAX_FIELD_COUNT 4
+
+/**
+ * The room for the first eight bytes of a record, and a zero byte.
+ */
+#define SMALL_MEMORY_SIZE 9
 
 /**
  * The size of the buffer in front of the full disk. It is large enough for the
@@ -178,7 +193,7 @@ static int check_records(void) {
     }
     int status = csv_write_record(stream, record->format, record->fields, record->field_count);
     size_t expected_length = strlen(record->expected);
-    int is_as_expected = (status == 0) && (unit_test_stream_holds(stream, record->expected, expected_length) != 0);
+    int is_as_expected = status == 0 && unit_test_stream_holds(stream, record->expected, expected_length) != 0;
     failures += unit_test_report(SUBJECT, is_as_expected, record->name);
     fclose(stream);
   }
@@ -202,7 +217,7 @@ static int check_refusals(void) {
       continue;
     }
     int status = csv_write_record(stream, &refusal->format, refusal->fields, refusal->field_count);
-    int is_as_expected = (status == 1) && (unit_test_stream_holds(stream, "", 0) != 0);
+    int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0) != 0;
     failures += unit_test_report(SUBJECT, is_as_expected, refusal->name);
     fclose(stream);
   }
@@ -225,11 +240,11 @@ static int check_null_arguments(void) {
   int status = csv_write_record(NULL, NULL, fields, 1);
   failures += unit_test_report(SUBJECT, (status == 1), "the stream is NULL");
   status = csv_write_record(stream, NULL, NULL, 1);
-  int is_as_expected = (status == 1) && (unit_test_stream_holds(stream, "", 0) != 0);
+  int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0) != 0;
   failures += unit_test_report(SUBJECT, is_as_expected, "the cells are NULL");
   rewind(stream);
   status = csv_write_record(stream, NULL, NULL, 0);
-  is_as_expected = (status == 0) && (unit_test_stream_holds(stream, "\n", 1) != 0);
+  is_as_expected = status == 0 && unit_test_stream_holds(stream, "\n", 1) != 0;
   failures += unit_test_report(SUBJECT, is_as_expected, "no cells may be NULL");
   fclose(stream);
   return failures;
@@ -250,7 +265,7 @@ static int check_records_in_a_row(void) {
   }
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
-  int is_as_expected = (status == 0) && (unit_test_stream_holds(stream, "id,note\n1,\"a,b\"\n", 16) != 0);
+  int is_as_expected = status == 0 && unit_test_stream_holds(stream, "id,note\n1,\"a,b\"\n", 16) != 0;
   int failures = unit_test_report(SUBJECT, is_as_expected, "two records in a row");
   fclose(stream);
   return failures;
@@ -291,6 +306,38 @@ static int write_to_full_disk(const struct record_case *record, size_t room) {
 }
 
 /**
+ * Check a record after one that failed in its middle, when the stream has room again.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_record_after_a_failed_one(void) {
+  // The stream keeps the last byte for a zero, so the text ends there.
+  char memory[SMALL_MEMORY_SIZE] = "";
+  FILE *stream = fmemopen(memory, sizeof(memory), "w");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a stream to a small memory can't be made");
+  }
+  setbuf(stream, NULL);
+  const char *city_and_country[] = {"Quito", "Ecuador"};
+  const char *city[] = {"Lima"};
+  int status = csv_write_record(stream, NULL, city_and_country, 2);
+  int is_half = strcmp(memory, "Quito,Ec") == 0;
+  int failures = unit_test_report(SUBJECT, status == 1 && is_half, "the room ends in the middle of a record");
+  // There is room at the start again. fseek() leaves the error of the stream.
+  int seek_status = fseek(stream, 0, SEEK_SET);
+  status = csv_write_record(stream, NULL, city, 1);
+  is_half = strcmp(memory, "Quito,Ec") == 0;
+  failures += unit_test_report(SUBJECT, seek_status == 0 && status == 1 && is_half, "nothing is written after a failed write, also when there is room again");
+  clearerr(stream);
+  status = csv_write_record(stream, NULL, city, 1);
+  int is_written = strcmp(memory, "Lima\n,Ec") == 0;
+  failures += unit_test_report(SUBJECT, status == 0 && is_written, "clearerr() lets the next record through");
+  fclose(stream);
+  return failures;
+}
+
+/**
  * Fail the write at each byte of each record of the table.
  *
  * @return int
@@ -312,7 +359,7 @@ static int check_failed_writes(void) {
     }
     // With room for the whole record, only fclose() can see the full disk.
     int whole_status = write_to_full_disk(record, length);
-    failures += unit_test_report(SUBJECT, (is_each_reported != 0) && (whole_status == 0), record->name);
+    failures += unit_test_report(SUBJECT, is_each_reported != 0 && whole_status == 0, record->name);
   }
   return failures;
 }
@@ -325,6 +372,7 @@ int run_write_record_unit_tests(void) {
   failures += check_records_in_a_row();
   printf("On a full disk:\n");
   failures += check_failed_writes();
+  failures += check_record_after_a_failed_one();
   if (failures > 0) {
     printf("%d checks of csv_write_record() failed.\n", failures);
     return EXIT_FAILURE;

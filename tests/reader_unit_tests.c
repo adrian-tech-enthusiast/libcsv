@@ -1,3 +1,8 @@
+/**
+ * @file reader_unit_tests.c
+ * @brief The tests of the reader: its texts, its limits and its errors.
+ */
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,13 +141,13 @@ static int gives_records(struct csv_reader *reader, const struct text_case *text
   const struct csv_record *record = NULL;
   enum csv_status status = csv_read_record(reader, &record);
   // A text can't hold more records than bytes, so a reader that never ends stops here.
-  while ((status == CSV_RECORD) && (record_count <= MAX_TEXT_LENGTH)) {
+  while (status == CSV_RECORD && record_count <= MAX_TEXT_LENGTH) {
     describe_record(&description, record);
     record_count++;
     status = csv_read_record(reader, &record);
   }
   enum csv_status expected_status = (text_case->error[0] == '\0') ? CSV_END : CSV_FAILURE;
-  if ((status != expected_status) || (record != NULL)) {
+  if (status != expected_status || record != NULL) {
     return 0;
   }
 
@@ -150,15 +155,15 @@ static int gives_records(struct csv_reader *reader, const struct text_case *text
   const struct csv_record earlier_record = {NULL, NULL, 0, 0, NULL};
   record = &earlier_record;
   enum csv_status later_status = csv_read_record(reader, &record);
-  if ((later_status != status) || (record != NULL)) {
+  if (later_status != status || record != NULL) {
     return 0;
   }
   later_status = csv_read_record(reader, NULL);
   const char *error = csv_reader_error(reader);
-  if ((later_status != status) || (strcmp(error, text_case->error) != 0)) {
+  if (later_status != status || strcmp(error, text_case->error) != 0) {
     return 0;
   }
-  return (record_count == text_case->record_count) && (strcmp(description.text, text_case->expected) == 0);
+  return record_count == text_case->record_count && strcmp(description.text, text_case->expected) == 0;
 }
 
 /**
@@ -244,7 +249,7 @@ static int check_limits(void) {
 static size_t count_right_texts(const struct state_machine *machine) {
   size_t right_count = 0;
   int is_right = 1;
-  while ((right_count < text_case_count) && (is_right == 1)) {
+  while (right_count < text_case_count && is_right == 1) {
     const struct text_case *text_case = &text_cases[right_count];
     char text[MAX_TEXT_LENGTH];
     size_t length = copy_case_text(text_case->text, text);
@@ -276,7 +281,7 @@ static int is_quiet(const struct state_machine_change *change) {
   size_t quiet_count = sizeof(quiet_changes) / sizeof(quiet_changes[0]);
   for (size_t i = 0; i < quiet_count; i++) {
     const struct quiet_change *quiet = &quiet_changes[i];
-    if ((change->state == (int)quiet->state) && (change->event == (int)quiet->kind) && (change->transition.action == (int)quiet->action)) {
+    if (change->state == (int)quiet->state && change->event == (int)quiet->kind && change->transition.action == (int)quiet->action) {
       return 1;
     }
   }
@@ -293,12 +298,13 @@ static int is_quiet(const struct state_machine_change *change) {
 static int check_changed_tables(void) {
   size_t right_count = count_right_texts(&csv_machine);
   int failures = unit_test_report("csv_machine", (right_count == text_case_count), "every text, with the table as it is");
-  struct state_machine_transition room[CSV_STATE_COUNT * CSV_KIND_COUNT];
+  struct state_machine_transition entries[CSV_STATE_COUNT * CSV_KIND_COUNT];
+  const struct state_machine_room room = {.entries = entries, .entry_count = sizeof(entries) / sizeof(entries[0])};
   size_t change_count = state_machine_count_changes(&csv_machine);
   size_t wrong_count = 0;
   for (size_t i = 0; i < change_count; i++) {
     struct state_machine_change change;
-    if (state_machine_make_change(&csv_machine, i, room, sizeof(room) / sizeof(room[0]), &change) != 0) {
+    if (state_machine_make_change(&csv_machine, i, &room, &change) != 0) {
       return failures + unit_test_report("csv_machine", 0, "a change can't be made");
     }
     int is_noticed = (count_right_texts(&change.machine) < text_case_count);
@@ -307,7 +313,7 @@ static int check_changed_tables(void) {
       wrong_count++;
     }
   }
-  failures += unit_test_report("csv_machine", (change_count > 0) && (wrong_count == 0), "the texts notice each change of an entry that a caller can see");
+  failures += unit_test_report("csv_machine", change_count > 0 && wrong_count == 0, "the texts notice each change of an entry that a caller can see");
   return failures;
 }
 
@@ -350,7 +356,7 @@ static int check_null_arguments(void) {
   const struct csv_record *record = &earlier_record;
   enum csv_status status = csv_read_record(NULL, &record);
   const char *error = csv_reader_error(NULL);
-  int is_as_expected = (status == CSV_FAILURE) && (record == NULL) && (strcmp(error, "there is no reader") == 0);
+  int is_as_expected = status == CSV_FAILURE && record == NULL && strcmp(error, "there is no reader") == 0;
   int failures = unit_test_report(SUBJECT, is_as_expected, "the reader is NULL");
 
   FILE *stream = unit_test_open_text("a\nb\n", 4);
@@ -360,10 +366,10 @@ static int check_null_arguments(void) {
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   status = csv_read_record(reader, NULL);
   error = csv_reader_error(reader);
-  is_as_expected = (status == CSV_FAILURE) && (strcmp(error, "there is nowhere to put the record") == 0);
+  is_as_expected = status == CSV_FAILURE && strcmp(error, "there is nowhere to put the record") == 0;
   failures += unit_test_report(SUBJECT, is_as_expected, "record_out is NULL");
   status = csv_read_record(reader, &record);
-  is_as_expected = (status == CSV_FAILURE) && (record == NULL);
+  is_as_expected = status == CSV_FAILURE && record == NULL;
   failures += unit_test_report(SUBJECT, is_as_expected, "a call after record_out was NULL");
   csv_reader_destroy(reader);
 
@@ -404,7 +410,7 @@ static int check_lost_file(const char *text, const char *place) {
   }
   enum csv_status status = csv_read_record(reader, &record);
   const char *error = csv_reader_error(reader);
-  int is_as_expected = (first_status == CSV_RECORD) && (status == CSV_FAILURE) && (record == NULL);
+  int is_as_expected = first_status == CSV_RECORD && status == CSV_FAILURE && record == NULL;
   char name[MAX_NAME_LENGTH];
   snprintf(name, sizeof(name), "the file can't be read %s", place);
   int failures = unit_test_report(SUBJECT, is_as_expected, name);
@@ -650,7 +656,7 @@ static int capture_all(struct csv_reader *reader, struct captured_table *capture
   const struct csv_record earlier_record = {NULL, NULL, 0, 0, NULL};
   const struct csv_record *again_record = &earlier_record;
   enum csv_status again_status = csv_read_record(reader, &again_record);
-  if ((again_status != status) || (again_record != NULL)) {
+  if (again_status != status || again_record != NULL) {
     return 2;
   }
   if (status == CSV_END) {
@@ -725,7 +731,7 @@ static int compare_second_reading(struct captured_table *captured, FILE *stream)
   int matches = 1;
   const struct csv_record *record = NULL;
   enum csv_status status = csv_read_record(reader, &record);
-  while ((status == CSV_RECORD) && (matches != 0)) {
+  while (status == CSV_RECORD && matches != 0) {
     if (record == NULL) {
       matches = 0;
     } else if (record_matches(captured, record, record_index, cell_index) == 0) {
@@ -737,7 +743,7 @@ static int compare_second_reading(struct captured_table *captured, FILE *stream)
       status = csv_read_record(reader, &record);
     }
   }
-  int is_complete = (status == CSV_END) && (matches != 0) && (record_index == captured->record_count);
+  int is_complete = status == CSV_END && matches != 0 && record_index == captured->record_count;
   if (record != NULL) {
     is_complete = 0;
   }

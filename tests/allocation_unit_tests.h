@@ -1,3 +1,8 @@
+/**
+ * @file allocation_unit_tests.h
+ * @brief The function that runs the tests of missing memory.
+ */
+
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 
