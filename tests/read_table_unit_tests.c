@@ -18,6 +18,11 @@
 #define SUBJECT "csv_read_table()"
 
 /**
+ * The length of a cell that is larger than any limit which a program would choose.
+ */
+#define LONG_CELL_LENGTH 1000000
+
+/**
  * The number of cells in a row of the damaged table.
  */
 #define DAMAGED_COLUMN_COUNT 3
@@ -362,6 +367,24 @@ static int refuse_row_quietly(const struct csv_record *row, void *context, char 
 }
 
 /**
+ * Count a call, and refuse the row with another number than 1.
+ *
+ * @param const struct csv_record *row
+ *   The row, unused.
+ * @param void *context
+ *   The number of calls, a size_t.
+ * @param char reason[CSV_REASON_SIZE]
+ *   The reason, unused.
+ *
+ * @return int
+ *   -1 always.
+ */
+static int refuse_row_with_minus_one(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
+  (void)refuse_row_quietly(row, context, reason);
+  return -1;
+}
+
+/**
  * Count a call, take the first row, and refuse the second one with a reason.
  *
  * @param const struct csv_record *row
@@ -455,11 +478,11 @@ static const struct csv_table city_table = {.columns = city_columns, .column_cou
  * The tables that are refused, in the order in which their fields are looked at.
  */
 static const struct refused_table refused_tables[] = {
-  {"the list of columns is NULL", {NULL, 2, ignore_row, NULL, NULL}, "the list of columns is NULL"},
-  {"the column count is 0", {city_columns, 0, ignore_row, NULL, NULL}, "the table has no columns"},
-  {"visit_row is NULL", {city_columns, 2, NULL, NULL, NULL}, "visit_row is NULL"},
-  {"a column name is NULL", {broken_columns, 2, ignore_row, NULL, NULL}, "a column name is NULL"},
-  {"the format has no quote", {city_columns, 2, ignore_row, NULL, &format_without_quote}, "the format needs a delimiter and a quote: two different ASCII characters, and no line break"},
+  {"the list of columns is NULL", {.column_count = 2, .visit_row = ignore_row}, "the list of columns is NULL"},
+  {"the column count is 0", {.columns = city_columns, .visit_row = ignore_row}, "the table has no columns"},
+  {"visit_row is NULL", {.columns = city_columns, .column_count = 2}, "visit_row is NULL"},
+  {"a column name is NULL", {.columns = broken_columns, .column_count = 2, .visit_row = ignore_row}, "a column name is NULL"},
+  {"the format has no quote", {.columns = city_columns, .column_count = 2, .visit_row = ignore_row, .format = &format_without_quote}, "the format needs a delimiter and a quote: two different ASCII characters, and no line break"},
 };
 
 /**
@@ -468,6 +491,7 @@ static const struct refused_table refused_tables[] = {
 static const struct visitor_case visitor_cases[] = {
   {"the visitor refuses the first row", refuse_row, 1, "the visitor refuses this row"},
   {"the visitor refuses without a reason", refuse_row_quietly, 1, "line 2: the visitor refused the row"},
+  {"the visitor refuses with -1", refuse_row_with_minus_one, 1, "line 2: the visitor refused the row"},
   {"the visitor refuses the second row", refuse_second_row, 2, "the second row is refused"},
   {"a reason written by an accepting visitor does not survive", take_row_with_a_reason, 3, ""},
 };
@@ -586,6 +610,94 @@ static int check_visitors(void) {
 }
 
 /**
+ * Read a table with a limit for the size of a record.
+ *
+ * @param size_t max_record_size
+ *   The limit.
+ * @param const char *text
+ *   The text of the table.
+ * @param const char *error
+ *   The reason expected; empty when each record fits.
+ * @param const char *name
+ *   What the limit is.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_limit(size_t max_record_size, const char *text, const char *error, const char *name) {
+  struct csv_table table = city_table;
+  table.max_record_size = max_record_size;
+  struct table_result result = read_text(text, &table);
+  int is_as_expected = is_result(&result, error);
+  return unit_test_report(SUBJECT, is_as_expected, name);
+}
+
+/**
+ * Check the limit for the size of a record. The header has 12 bytes, and the row 13.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_limits(void) {
+  int failures = check_limit(13, "city,country\nQuito,Ecuador\n", "", "a limit that is the size of the row");
+  failures += check_limit(12, "city,country\nQuito,Ecuador\n", "line 2: the record that starts here is larger than 12 bytes", "a limit that is one byte too small for the row");
+  failures += check_limit(20, "city,country\n\"Quito,Ecuador\nLima,Peru\nCusco,Peru\n", "line 2: the record that starts here is larger than 20 bytes", "a limit, and a quote that never closes");
+  return failures;
+}
+
+/**
+ * Write a table with one long cell.
+ *
+ * @param FILE *stream
+ *   Receives the table, and stands at its start afterwards.
+ */
+static void write_long_table(FILE *stream) {
+  fputs("city,country\n", stream);
+  for (int i = 0; i < LONG_CELL_LENGTH; i++) {
+    fputc('x', stream);
+  }
+  fputs(",Ecuador\n", stream);
+  rewind(stream);
+}
+
+/**
+ * Check that a table without a limit takes a row of any size.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_missing_limit(void) {
+  FILE *stream = open_text("");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+  }
+  write_long_table(stream);
+  struct table_result result = read_stream(stream, &city_table);
+  fclose(stream);
+  int is_as_expected = is_result(&result, "");
+  return unit_test_report(SUBJECT, is_as_expected, "without a limit, a cell of 1,000,000 bytes is read");
+}
+
+/**
+ * Check that a table isn't read from a stream with an error from before.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_old_error(void) {
+  size_t call_count = 0;
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = take_row_with_a_reason, .context = &call_count};
+  FILE *stream = open_text_with_error("city,country\nQuito,Ecuador\n");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a pipe can't be made");
+  }
+  struct table_result result = read_stream(stream, &table);
+  fclose(stream);
+  int is_as_expected = is_result(&result, "line 1: the file can't be read") && call_count == 0;
+  return unit_test_report(SUBJECT, is_as_expected, "a stream with an old error gives no row");
+}
+
+/**
  * Check that a reason ends in its room, also when the visitor left no zero byte.
  *
  * @return int
@@ -660,6 +772,9 @@ int run_read_table_unit_tests(void) {
   int failures = check_tables();
   failures += check_refused_arguments();
   failures += check_visitors();
+  failures += check_limits();
+  failures += check_missing_limit();
+  failures += check_old_error();
   failures += check_reason_without_an_end();
   failures += check_file_after_the_table();
   failures += unit_test_damaged_texts("every damaged copy of a table, read as a table", damaged_table, damaged_table_length, check_damaged_copy, NULL);

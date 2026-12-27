@@ -4,7 +4,7 @@
  */
 
 /**
- * close() is a function of POSIX.
+ * close() and write() are functions of POSIX.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -448,8 +448,9 @@ static int check_file_after_the_reader(void) {
 }
 
 /**
- * Read a file that begins with a line of another kind: a reader begins behind it, drops
- * the byte-order mark there, and leaves nothing for a second reader.
+ * Read a file that begins with a line of another kind: a reader begins behind it, also
+ * when it was created before, drops the byte-order mark there, and leaves nothing for a
+ * second reader.
  *
  * @return int
  *   The number of checks that failed.
@@ -461,11 +462,11 @@ static int check_start_in_a_file(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  (void)fgetc(stream);
-  (void)fgetc(stream);
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  (void)fgetc(stream);
+  (void)fgetc(stream);
   int is_as_expected = gives_records(reader, &behind_the_line);
-  int failures = unit_test_report(SUBJECT, is_as_expected, "a reader begins where the stream stands");
+  int failures = unit_test_report(SUBJECT, is_as_expected, "a reader begins where the stream stands at its first record");
   csv_reader_destroy(reader);
   reader = csv_reader_create(stream, NULL, SIZE_MAX);
   is_as_expected = gives_records(reader, &nothing);
@@ -516,6 +517,60 @@ static int check_lost_files(void) {
     }
     failures += unit_test_report(SUBJECT, right_count == BLOCK_SIZE_COUNT, lost_files[i].text.name);
   }
+  return failures;
+}
+
+/**
+ * Lose a file inside a record, give it back, and go on reading. What comes after the hole
+ * must not become the rest of the record before it.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_file_that_comes_back(void) {
+  int writing_end = -1;
+  FILE *stream = unit_test_open_unfinished_pipe("abcd\nef", 7, &writing_end);
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a pipe can't be made");
+  }
+  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  int failures = unit_test_report(SUBJECT, status == CSV_RECORD, "a record before the hole");
+  ssize_t written_length = write(writing_end, "gh\n", 3);
+  status = csv_read_record(reader, &record);
+  failures += unit_test_report(SUBJECT, written_length == 3 && status == CSV_FAILURE, "a file that comes back stays refused");
+  const char *error = csv_reader_error(reader);
+  failures += unit_test_text("the reason when a file comes back", error, "line 2: the file can't be read");
+  csv_reader_destroy(reader);
+  fclose(stream);
+  close(writing_end);
+  return failures;
+}
+
+/**
+ * Read a stream with an error from before, and read it again after clearerr().
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_old_error(void) {
+  static const struct text_case refused = {.record_count = 0, .expected = "", .error = "line 1: the file can't be read"};
+  static const struct text_case whole = {.record_count = 2, .expected = "1[a] 2[b]", .error = ""};
+  FILE *stream = open_text_with_error("a\nb\n");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a pipe can't be made");
+  }
+  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  int is_as_expected = gives_records(reader, &refused);
+  int failures = unit_test_report(SUBJECT, is_as_expected, "a stream with an old error gives no record");
+  csv_reader_destroy(reader);
+  clearerr(stream);
+  reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  is_as_expected = gives_records(reader, &whole);
+  failures += unit_test_report(SUBJECT, is_as_expected, "after clearerr(), nothing of the text is lost");
+  csv_reader_destroy(reader);
+  fclose(stream);
   return failures;
 }
 
@@ -611,6 +666,8 @@ int run_reader_unit_tests(void) {
   failures += check_file_after_the_reader();
   failures += check_start_in_a_file();
   failures += check_lost_files();
+  failures += check_file_that_comes_back();
+  failures += check_old_error();
   printf("With every damaged copy:\n");
   failures += unit_test_damaged_texts("every damaged copy of a table", damaged_table, damaged_table_length, check_damaged_copy, NULL);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

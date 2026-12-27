@@ -30,20 +30,27 @@ static void read_block(struct csv_reader *reader, size_t size) {
 }
 
 /**
- * Read the first bytes of the file, and drop the byte-order mark.
+ * Read the first bytes of the file, and drop the byte-order mark. A stream with an error
+ * from before is at its end at once.
  *
  * @param struct csv_reader *reader
- *   The reader.
+ *   The reader, which has read nothing yet.
  */
 static void read_first_block(struct csv_reader *reader) {
+  reader->is_started = 1;
+  if (ferror(reader->stream) != 0) {
+    // Behind the last record, nobody could tell this error from a new one.
+    reader->is_exhausted = 1;
+    return;
+  }
   // No more than the mark is read, so that it is never cut in two.
   read_block(reader, CSV_BYTE_ORDER_MARK_LENGTH);
   reader->block_position = csv_format_mark_length(reader->block, reader->block_length);
-  reader->is_started = 1;
 }
 
 /**
- * Tell the parser that no bytes are left.
+ * Tell the parser that no bytes are left. A read that failed isn't tried again, because
+ * what comes after the hole doesn't belong to the record before it.
  *
  * @param struct csv_reader *reader
  *   The reader.

@@ -276,8 +276,8 @@ int csv_read_table(FILE *stream, const struct csv_table *table, char reason[CSV_
   if (wrong_argument != NULL) {
     return refuse_table(&reading, wrong_argument);
   }
-  // SIZE_MAX is no limit.
-  reading.reader = csv_reader_create(stream, table->format, SIZE_MAX);
+  size_t max_record_size = (table->max_record_size == 0) ? SIZE_MAX : table->max_record_size;
+  reading.reader = csv_reader_create(stream, table->format, max_record_size);
   if (reading.reader == NULL) {
     return refuse_table(&reading, "there is no memory left");
   }

@@ -20,6 +20,17 @@
 FILE *open_text(const char *text);
 
 /**
+ * Open a stream that gives a text, and has an error from before.
+ *
+ * @param const char *text
+ *   The text, at most MAX_TEXT_LENGTH bytes. A @ stands for a zero byte.
+ *
+ * @return FILE*
+ *   The stream, which the caller closes; NULL when it can't be made, or has no error.
+ */
+FILE *open_text_with_error(const char *text);
+
+/**
  * Close two files.
  *
  * @param FILE *first

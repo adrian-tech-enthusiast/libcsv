@@ -67,7 +67,8 @@ static enum csv_parser_result take_whole_text(struct csv_parser *parser, const c
  * @param struct csv_record *record
  *   Receives the record. It stays as it is when the text is refused.
  * @param struct csv_parser *parser
- *   The parser, at the start of the text. It knows afterwards why the text is refused.
+ *   The parser, at the start of the text. It still knows afterwards why the text is
+ *   refused, also when its record is freed here.
  * @param const char *text
  *   The text.
  * @param size_t length

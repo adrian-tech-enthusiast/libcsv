@@ -33,15 +33,40 @@
 /**
  * The room for what is said about one job.
  */
-#define MAX_NAME_LENGTH 128
+#define MAX_NAME_LENGTH 160
 
 /**
- * How a job can end.
+ * A text of one record, whose cells all hold the same.
  */
-enum job_result {
-  JOB_DONE,
-  JOB_REFUSED,
-  JOB_WRONG
+struct cells {
+
+  /**
+   * The text. It may have no zero byte at its end.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * Its length.
+   *
+   * @var size_t length.
+   */
+  size_t length;
+
+  /**
+   * The text of each cell.
+   *
+   * @var const char *field_text.
+   */
+  const char *field_text;
+
+  /**
+   * The number of cells.
+   *
+   * @var size_t field_count.
+   */
+  size_t field_count;
 };
 
 /**
@@ -64,12 +89,19 @@ struct allocating_job {
   const char *name;
 
   /**
-   * Does the job, and frees everything. JOB_REFUSED says that memory was missing
+   * Does the job, and frees everything. ALLOCATOR_JOB_FAILED says that memory was missing
    * and that the library reported it as its header says.
    *
-   * @var enum job_result (*run)(void).
+   * @var allocator_job run.
    */
-  enum job_result (*run)(void);
+  allocator_job run;
+
+  /**
+   * Handed to it: its struct cells, or NULL.
+   *
+   * @var void *context.
+   */
+  void *context;
 
   /**
    * How often the job asks for memory.
@@ -85,11 +117,11 @@ struct allocating_job {
  * @param int is_right
  *   1 when what the library gave is right; otherwise 0.
  *
- * @return enum job_result
- *   JOB_DONE or JOB_WRONG.
+ * @return enum allocator_job_result
+ *   ALLOCATOR_JOB_DONE or ALLOCATOR_JOB_WRONG.
  */
-static enum job_result find_result(int is_right) {
-  return (is_right != 0) ? JOB_DONE : JOB_WRONG;
+static enum allocator_job_result find_result(int is_right) {
+  return (is_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -97,34 +129,44 @@ static enum job_result find_result(int is_right) {
  *
  * @param const char *reason
  *   The reason of the library.
+ * @param size_t line_count
+ *   The number of lines of the text. The memory can be missing on each of them.
  *
- * @return enum job_result
- *   JOB_REFUSED when the reason names the missing memory; otherwise JOB_WRONG.
+ * @return enum allocator_job_result
+ *   ALLOCATOR_JOB_FAILED when the reason is that memory is missing, before the first line
+ *   or on one of them; otherwise ALLOCATOR_JOB_WRONG.
  */
-static enum job_result find_refusal(const char *reason) {
-  const char *missing_memory = strstr(reason, "there is no memory left");
-  return (missing_memory != NULL) ? JOB_REFUSED : JOB_WRONG;
+static enum allocator_job_result find_refusal(const char *reason, size_t line_count) {
+  if (strcmp(reason, "there is no memory left") == 0) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  for (size_t line_number = 1; line_number <= line_count; line_number++) {
+    char expected_reason[CSV_REASON_SIZE];
+    (void)snprintf(expected_reason, sizeof(expected_reason), "line %zu: there is no memory left for the record", line_number);
+    if (strcmp(reason, expected_reason) == 0) {
+      return ALLOCATOR_JOB_FAILED;
+    }
+  }
+  return ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Tell whether each cell of a record holds one text.
+ * Tell whether a record has the cells that it should have.
  *
  * @param const struct csv_record *record
  *   The record.
- * @param const char *text
- *   The text.
- * @param size_t field_count
- *   The number of cells that the record has to have.
+ * @param const struct cells *cells
+ *   Its text, and its cells.
  *
  * @return int
- *   1 when the record is right; otherwise 0.
+ *   1 when it has; otherwise 0.
  */
-static int has_cells(const struct csv_record *record, const char *text, size_t field_count) {
-  if (record->field_count != field_count) {
+static int has_cells(const struct csv_record *record, const struct cells *cells) {
+  if (record->field_count != cells->field_count) {
     return 0;
   }
-  for (size_t i = 0; i < field_count; i++) {
-    if (strcmp(record->fields[i], text) != 0) {
+  for (size_t i = 0; i < cells->field_count; i++) {
+    if (strcmp(record->fields[i], cells->field_text) != 0) {
       return 0;
     }
   }
@@ -132,60 +174,24 @@ static int has_cells(const struct csv_record *record, const char *text, size_t f
 }
 
 /**
- * Parse a record whose cells all hold one text.
+ * Parse a text.
  *
- * @param const char *text
- *   The text of the record.
- * @param size_t length
- *   Its length.
- * @param const char *field_text
- *   The text of each cell.
- * @param size_t field_count
- *   The number of cells.
+ * @param void *context
+ *   The text, a struct cells.
  *
- * @return enum job_result
+ * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum job_result parse_cells(const char *text, size_t length, const char *field_text, size_t field_count) {
+static enum allocator_job_result parse_cells(void *context) {
+  const struct cells *cells = context;
   char reason[CSV_REASON_SIZE];
-  struct csv_record *record = csv_parse_record(text, length, NULL, reason);
+  struct csv_record *record = csv_parse_record(cells->text, cells->length, NULL, reason);
   if (record == NULL) {
-    return find_refusal(reason);
+    return find_refusal(reason, 1);
   }
-  int is_right = has_cells(record, field_text, field_count);
+  int is_right = has_cells(record, cells);
   csv_record_destroy(record);
   return find_result(is_right);
-}
-
-/**
- * Parse two cells.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result parse_two_cells(void) {
-  return parse_cells("a,a\n", 4, "a", 2);
-}
-
-/**
- * Parse a record whose first cell is empty: there, the room for the cells grows
- * before the one for the text.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result parse_empty_cell(void) {
-  return parse_cells(",\n", 2, "", 2);
-}
-
-/**
- * Parse a cell that ends with the text, and not with a line break.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result parse_last_cell(void) {
-  return parse_cells("\"\"", 2, "", 1);
 }
 
 /**
@@ -203,59 +209,51 @@ static void write_large_text(char *text) {
 }
 
 /**
- * Parse the large record.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result parse_large_record(void) {
-  char text[LARGE_TEXT_LENGTH];
-  write_large_text(text);
-  return parse_cells(text, sizeof(text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT);
-}
-
-/**
- * Read the large record.
+ * Read the one record of a file.
  *
  * @param struct csv_reader *reader
  *   The reader, at the start of the file.
+ * @param const struct cells *cells
+ *   The text of the file, and its cells.
  *
- * @return enum job_result
+ * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum job_result read_large_record(struct csv_reader *reader) {
+static enum allocator_job_result read_record(struct csv_reader *reader, const struct cells *cells) {
   const struct csv_record *record = NULL;
   enum csv_status status = csv_read_record(reader, &record);
   if (status == CSV_RECORD) {
-    int is_right = has_cells(record, LARGE_FIELD_TEXT, LARGE_FIELD_COUNT);
+    int is_right = has_cells(record, cells);
     return find_result(is_right);
   }
   // The reader says why, and a later call gives the same answer.
   enum csv_status later_status = csv_read_record(reader, &record);
   if (status != CSV_FAILURE || later_status != CSV_FAILURE) {
-    return JOB_WRONG;
+    return ALLOCATOR_JOB_WRONG;
   }
   const char *error = csv_reader_error(reader);
-  return find_refusal(error);
+  return find_refusal(error, 1);
 }
 
 /**
- * Write the large record to a file, and read it.
+ * Write a text to a file, and read it.
  *
- * @return enum job_result
+ * @param void *context
+ *   The text, a struct cells.
+ *
+ * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum job_result read_large_file(void) {
-  char text[LARGE_TEXT_LENGTH];
-  write_large_text(text);
-  FILE *stream = unit_test_open_text(text, sizeof(text));
+static enum allocator_job_result read_file(void *context) {
+  const struct cells *cells = context;
+  FILE *stream = unit_test_open_text(cells->text, cells->length);
   if (stream == NULL) {
-    return JOB_WRONG;
+    return ALLOCATOR_JOB_WRONG;
   }
-  enum job_result result = JOB_REFUSED;
+  enum allocator_job_result result = ALLOCATOR_JOB_FAILED;
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   if (reader != NULL) {
-    result = read_large_record(reader);
+    result = read_record(reader, cells);
   }
   csv_reader_destroy(reader);
   fclose(stream);
@@ -286,13 +284,17 @@ static int count_row(const struct csv_record *row, void *context, char reason[CS
 /**
  * Read a table of one row, and count its rows.
  *
- * @return enum job_result
+ * @param void *context
+ *   Unused.
+ *
+ * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum job_result read_small_table(void) {
+static enum allocator_job_result read_small_table(void *context) {
+  (void)context;
   FILE *stream = open_text("city,country\nQuito,Ecuador\n");
   if (stream == NULL) {
-    return JOB_WRONG;
+    return ALLOCATOR_JOB_WRONG;
   }
   const char *columns[] = {"city", "country"};
   size_t row_count = 0;
@@ -301,40 +303,13 @@ static enum job_result read_small_table(void) {
   int status = csv_read_table(stream, &table, reason);
   fclose(stream);
   if (status != 0) {
-    return find_refusal(reason);
+    return find_refusal(reason, 2);
   }
   return find_result(row_count == 1);
 }
 
 /**
- * Do a job twice without one of its allocations: once it alone fails, and once each one
- * after it fails too.
- *
- * @param const struct allocating_job *job
- *   The job.
- * @param size_t number
- *   Which allocation fails, from 1.
- *
- * @return int
- *   1 when the job is refused both times, and no block is left; otherwise 0.
- */
-static int is_refused_without(const struct allocating_job *job, size_t number) {
-  struct allocator_counter *counter = test_memory_counter();
-  allocator_counter_fail_once(counter, number);
-  enum job_result result_of_one = job->run();
-  allocator_counter_fail_from(counter, number);
-  enum job_result result_of_all = job->run();
-  allocator_counter_fail_none(counter);
-  size_t block_count = allocator_counter_blocks(counter);
-  if (result_of_one == JOB_REFUSED && result_of_all == JOB_REFUSED && block_count == 0) {
-    return 1;
-  }
-  printf("  Allocation %zu fails: results %d and %d, and %zu blocks are left.\n", number, (int)result_of_one, (int)result_of_all, block_count);
-  return 0;
-}
-
-/**
- * Do one job with enough memory, and then with each of its allocations failing.
+ * Do a job with enough memory, and count how often it asks for some.
  *
  * @param const struct allocating_job *job
  *   The job.
@@ -342,32 +317,95 @@ static int is_refused_without(const struct allocating_job *job, size_t number) {
  * @return int
  *   The number of checks that failed: 0 or 1.
  */
-static int check_job(const struct allocating_job *job) {
+static int check_requests(const struct allocating_job *job) {
   const struct allocator_counter *counter = test_memory_counter();
   size_t earlier_call_count = allocator_counter_calls(counter);
-  enum job_result result = job->run();
+  enum allocator_job_result result = job->run(job->context);
   size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  size_t refused_count = 0;
-  for (size_t i = 1; i <= call_count; i++) {
-    refused_count += (size_t)is_refused_without(job, i);
+  char name[MAX_NAME_LENGTH];
+  (void)snprintf(name, sizeof(name), "%s, with %zu requests for memory (%zu)", job->name, job->call_count, call_count);
+  return unit_test_report(job->subject, result == ALLOCATOR_JOB_DONE && call_count == job->call_count, name);
+}
+
+/**
+ * Do a job again and again, and let one of its requests fail each time.
+ *
+ * @param const struct allocating_job *job
+ *   The job.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_each_failure(const struct allocating_job *job) {
+  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, job->context, job->call_count + 1);
+  char name[MAX_NAME_LENGTH];
+  (void)snprintf(name, sizeof(name), "%s, and each request fails alone (%zu wrong, the first is %zu)", job->name, report.wrong_count, report.first_wrong);
+  return unit_test_report(job->subject, report.wrong_count == 0 && report.failed_count == job->call_count, name);
+}
+
+/**
+ * Do a job again and again, and let one of its requests and all later ones fail.
+ *
+ * @param const struct allocating_job *job
+ *   The job.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_no_memory_from(const struct allocating_job *job) {
+  struct allocator_counter *counter = test_memory_counter();
+  int wrong_count = 0;
+  for (size_t request = 1; request <= job->call_count; request++) {
+    allocator_counter_fail_from(counter, request);
+    enum allocator_job_result result = job->run(job->context);
+    allocator_counter_fail_none(counter);
+    size_t block_count = allocator_counter_blocks(counter);
+    if (result != ALLOCATOR_JOB_FAILED || block_count != 0) {
+      printf("  Without memory from request %zu on: result %d, and %zu blocks are left.\n", request, (int)result, block_count);
+      wrong_count++;
+    }
   }
   char name[MAX_NAME_LENGTH];
-  (void)snprintf(name, sizeof(name), "%s, %zu allocations of %zu, and each one failed in turn", job->name, call_count, job->call_count);
-  int is_as_expected = result == JOB_DONE && call_count == job->call_count && refused_count == call_count;
-  return unit_test_report(job->subject, is_as_expected, name);
+  (void)snprintf(name, sizeof(name), "%s, and each request fails with all after it (%d wrong)", job->name, wrong_count);
+  return unit_test_report(job->subject, wrong_count == 0, name);
+}
+
+/**
+ * Do a job with enough memory, and with too little in every way.
+ *
+ * @param const struct allocating_job *job
+ *   The job.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_job(const struct allocating_job *job) {
+  int failures = check_requests(job);
+  failures += check_each_failure(job);
+  failures += check_no_memory_from(job);
+  return failures;
 }
 
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
+  char large_text[LARGE_TEXT_LENGTH];
+  write_large_text(large_text);
+  struct cells two_cells = {"a,a\n", 4, "a", 2};
+  // There, the room for the cells grows before the one for the text.
+  struct cells empty_cells = {",\n", 2, "", 2};
+  // This cell ends with the text, and not with a line break.
+  struct cells last_cell = {"\"\"", 2, "", 1};
+  struct cells large_cells = {large_text, sizeof(large_text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT};
   // A record takes three blocks: its text, its cells and their lengths. Each begins with
   // room for 16. The large one lets the text grow five times, and the others twice.
-  static const struct allocating_job jobs[] = {
-    {"csv_parse_record()", "two cells", parse_two_cells, 4},
-    {"csv_parse_record()", "an empty cell first", parse_empty_cell, 4},
-    {"csv_parse_record()", "an empty cell without a line break", parse_last_cell, 4},
-    {"csv_parse_record()", "a large record", parse_large_record, 13},
-    {"csv_read_record()", "a large record", read_large_file, 14},
-    {"csv_read_table()", "one row", read_small_table, 5},
+  const struct allocating_job jobs[] = {
+    {"csv_parse_record()", "two cells", parse_cells, &two_cells, 4},
+    {"csv_parse_record()", "an empty cell first", parse_cells, &empty_cells, 4},
+    {"csv_parse_record()", "an empty cell without a line break", parse_cells, &last_cell, 4},
+    {"csv_parse_record()", "a large record", parse_cells, &large_cells, 13},
+    {"csv_read_record()", "a large record", read_file, &large_cells, 14},
+    {"csv_read_table()", "one row", read_small_table, NULL, 5},
   };
   int failures = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
