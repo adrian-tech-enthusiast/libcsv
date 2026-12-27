@@ -63,7 +63,7 @@ static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KI
  * The states in which a text may end: all of them but one. A quoted cell needs its
  * closing quote.
  *
- * This list is for state_machine_check(). csv_parser_finish() has the same rule as one
+ * This list is for state_machine_check(). csv_internal_parser_finish() has the same rule as one
  * comparison, because it also names the line of the quote. A test keeps both together.
  */
 static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_CELL_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
@@ -116,7 +116,7 @@ static enum csv_byte_kind find_kind(char byte, const struct csv_format *format) 
  * @return const struct state_machine_transition*
  *   The action and the next state; NULL when the byte can't stand here.
  */
-static const struct state_machine_transition *find_transition(const struct csv_parser *parser, char byte) {
+static const struct state_machine_transition* find_transition(const struct csv_parser *parser, char byte) {
   enum csv_byte_kind kind = find_kind(byte, &parser->format);
   return state_machine_find(parser->machine, (int)parser->state, (int)kind);
 }
@@ -132,9 +132,9 @@ static const struct state_machine_transition *find_transition(const struct csv_p
  */
 static enum csv_parser_result refuse_byte(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_LINE_END) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_LONE_CR, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_LONE_CR, parser->line_number);
   }
-  return csv_parser_refuse(parser, CSV_REFUSAL_TEXT_AFTER_QUOTE, parser->line_number);
+  return csv_internal_parser_refuse(parser, CSV_REFUSAL_TEXT_AFTER_QUOTE, parser->line_number);
 }
 
 /**
@@ -175,10 +175,10 @@ static int count_byte(struct csv_parser *parser, enum csv_parser_state next_stat
  */
 static int apply_action(struct csv_parser *parser, enum csv_byte_action action, char byte) {
   if (action == CSV_ACTION_ADD) {
-    return csv_record_builder_add_byte(&parser->builder, byte);
+    return csv_internal_record_builder_add_byte(&parser->builder, byte);
   }
   if (action == CSV_ACTION_END_CELL) {
-    return csv_record_builder_end_cell(&parser->builder);
+    return csv_internal_record_builder_end_cell(&parser->builder);
   }
   if (action == CSV_ACTION_OPEN_QUOTE) {
     parser->quote_line_number = parser->line_number;
@@ -203,7 +203,7 @@ static enum csv_parser_result enter_state(struct csv_parser *parser, enum csv_pa
   if (next_state != CSV_STATE_RECORD_START) {
     return CSV_PARSER_MORE;
   }
-  csv_record_builder_finish(&parser->builder);
+  csv_internal_record_builder_finish(&parser->builder);
   return CSV_PARSER_RECORD;
 }
 
@@ -220,7 +220,7 @@ static enum csv_parser_result enter_state(struct csv_parser *parser, enum csv_pa
  */
 static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
   if (byte == '\0') {
-    return csv_parser_refuse(parser, CSV_REFUSAL_ZERO_BYTE, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_ZERO_BYTE, parser->line_number);
   }
   const struct state_machine_transition *transition = find_transition(parser, byte);
   if (transition == NULL) {
@@ -228,10 +228,10 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
   }
   enum csv_parser_state next_state = (enum csv_parser_state)transition->next_state;
   if (count_byte(parser, next_state) != 0) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_TOO_LARGE, parser->builder.record.line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_TOO_LARGE, parser->builder.record.line_number);
   }
   if (apply_action(parser, (enum csv_byte_action)transition->action, byte) != 0) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
   if (byte == '\n') {
     parser->line_number++;
@@ -253,11 +253,11 @@ static int end_last_cell(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_LINE_END) {
     return 0;
   }
-  return csv_record_builder_end_cell(&parser->builder);
+  return csv_internal_record_builder_end_cell(&parser->builder);
 }
 
 /** {@inheritdoc} */
-void csv_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
+void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
   parser->machine = &csv_machine;
   parser->format = *format;
   parser->max_record_size = max_record_size;
@@ -265,19 +265,19 @@ void csv_parser_init(struct csv_parser *parser, const struct csv_format *format,
   parser->quote_line_number = 0;
   parser->refusal = CSV_REFUSAL_NONE;
   parser->refusal_line_number = 0;
-  csv_record_builder_init(&parser->builder);
-  csv_parser_start_record(parser);
+  csv_internal_record_builder_init(&parser->builder);
+  csv_internal_parser_start_record(parser);
 }
 
 /** {@inheritdoc} */
-void csv_parser_start_record(struct csv_parser *parser) {
+void csv_internal_parser_start_record(struct csv_parser *parser) {
   parser->record_size = 0;
   parser->state = CSV_STATE_RECORD_START;
-  csv_record_builder_start(&parser->builder, parser->line_number);
+  csv_internal_record_builder_start(&parser->builder, parser->line_number);
 }
 
 /** {@inheritdoc} */
-enum csv_parser_result csv_parser_take(struct csv_parser *parser, const char *bytes, size_t length, size_t *used_length) {
+enum csv_parser_result csv_internal_parser_take(struct csv_parser *parser, const char *bytes, size_t length, size_t *used_length) {
   enum csv_parser_result result = CSV_PARSER_MORE;
   size_t position = 0;
   while (position < length && result == CSV_PARSER_MORE) {
@@ -289,30 +289,30 @@ enum csv_parser_result csv_parser_take(struct csv_parser *parser, const char *by
 }
 
 /** {@inheritdoc} */
-enum csv_parser_result csv_parser_finish(struct csv_parser *parser) {
+enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_RECORD_START) {
     return CSV_PARSER_END;
   }
   if (parser->state == CSV_STATE_QUOTED) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
   }
   // The last record needs no line break (RFC 4180, section 2, rule 2).
   if (end_last_cell(parser) != 0) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
-  csv_record_builder_finish(&parser->builder);
+  csv_internal_record_builder_finish(&parser->builder);
   return CSV_PARSER_RECORD;
 }
 
 /** {@inheritdoc} */
-enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number) {
+enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number) {
   parser->refusal = refusal;
   parser->refusal_line_number = line_number;
   return CSV_PARSER_REFUSED;
 }
 
 /** {@inheritdoc} */
-const char *csv_refusal_describe(enum csv_refusal refusal) {
+const char* csv_internal_refusal_describe(enum csv_refusal refusal) {
   switch (refusal) {
     case CSV_REFUSAL_NONE:
       return "it isn't refused";
@@ -338,16 +338,16 @@ const char *csv_refusal_describe(enum csv_refusal refusal) {
 }
 
 /** {@inheritdoc} */
-void csv_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]) {
+void csv_internal_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]) {
   if (parser->refusal == CSV_REFUSAL_TOO_LARGE) {
     (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
     return;
   }
-  const char *description = csv_refusal_describe(parser->refusal);
+  const char *description = csv_internal_refusal_describe(parser->refusal);
   (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: %s", parser->refusal_line_number, description);
 }
 
 /** {@inheritdoc} */
-void csv_parser_clear(struct csv_parser *parser) {
-  csv_record_builder_clear(&parser->builder);
+void csv_internal_parser_clear(struct csv_parser *parser) {
+  csv_internal_record_builder_clear(&parser->builder);
 }

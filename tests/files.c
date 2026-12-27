@@ -8,14 +8,14 @@
 #include "text_cases.h"
 
 /** {@inheritdoc} */
-FILE *open_text(const char *text) {
+FILE* open_text(const char *text) {
   char bytes[MAX_TEXT_LENGTH];
   size_t length = copy_case_text(text, bytes);
   return unit_test_open_text(bytes, length);
 }
 
 /** {@inheritdoc} */
-FILE *open_text_with_error(const char *text) {
+FILE* open_text_with_error(const char *text) {
   char bytes[MAX_TEXT_LENGTH];
   size_t length = copy_case_text(text, bytes);
   FILE *stream = unit_test_open_pipe(bytes, length);

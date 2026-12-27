@@ -17,7 +17,7 @@
  * @return FILE*
  *   The file, at its start, which the caller closes; NULL when it can't be made.
  */
-FILE *open_text(const char *text);
+FILE* open_text(const char *text);
 
 /**
  * Open a stream that gives a text, and has an error from before.
@@ -28,7 +28,7 @@ FILE *open_text(const char *text);
  * @return FILE*
  *   The stream, which the caller closes; NULL when it can't be made, or has no error.
  */
-FILE *open_text_with_error(const char *text);
+FILE* open_text_with_error(const char *text);
 
 /**
  * Close two files.

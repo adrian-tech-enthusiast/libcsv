@@ -211,7 +211,7 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
     return 1;
   }
   struct csv_format checked_format;
-  if (csv_format_check(format, &checked_format) != 0) {
+  if (csv_internal_format_check(format, &checked_format) != 0) {
     return 1;
   }
   // After a write that failed, the stream can end with a part of a record.

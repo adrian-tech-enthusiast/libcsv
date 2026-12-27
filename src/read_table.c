@@ -62,7 +62,7 @@ static int columns_are_named(const struct csv_table *table) {
  * @return const char*
  *   What is wrong with the first one; NULL when all are fine.
  */
-static const char *find_wrong_field(const struct csv_table *table) {
+static const char* find_wrong_field(const struct csv_table *table) {
   if (table->columns == NULL) {
     return "the list of columns is NULL";
   }
@@ -76,7 +76,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
     return "a column name is NULL";
   }
   struct csv_format checked_format;
-  if (csv_format_check(table->format, &checked_format) != 0) {
+  if (csv_internal_format_check(table->format, &checked_format) != 0) {
     return CSV_FORMAT_REASON;
   }
   return NULL;
@@ -85,7 +85,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
 /**
  * Look for an argument that csv_read_table() can't work with.
  *
- * @param FILE *stream
+ * @param const FILE *stream
  *   The file.
  * @param const struct csv_table *table
  *   The table.
@@ -93,7 +93,7 @@ static const char *find_wrong_field(const struct csv_table *table) {
  * @return const char*
  *   What is wrong with the first one; NULL when both are fine.
  */
-static const char *find_wrong_argument(FILE *stream, const struct csv_table *table) {
+static const char* find_wrong_argument(const FILE *stream, const struct csv_table *table) {
   if (stream == NULL) {
     return "the stream is NULL";
   }

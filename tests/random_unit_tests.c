@@ -419,7 +419,7 @@ static int read_text(struct random_text *text, struct reading *reading) {
   if (stream == NULL) {
     return 1;
   }
-  struct csv_reader *reader = csv_reader_create_with_block(stream, NULL, SIZE_MAX, text->block_size);
+  struct csv_reader *reader = csv_internal_reader_create_with_block(stream, NULL, SIZE_MAX, text->block_size);
   read_to_end(reader, NULL, reading);
   csv_reader_destroy(reader);
   fclose(stream);

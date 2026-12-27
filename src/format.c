@@ -58,7 +58,7 @@ static int format_is_valid(const struct csv_format *format) {
 }
 
 /** {@inheritdoc} */
-int csv_format_check(const struct csv_format *format, struct csv_format *checked_format) {
+int csv_internal_format_check(const struct csv_format *format, struct csv_format *checked_format) {
   if (format == NULL) {
     *checked_format = default_format;
     return 0;
@@ -71,7 +71,7 @@ int csv_format_check(const struct csv_format *format, struct csv_format *checked
 }
 
 /** {@inheritdoc} */
-size_t csv_format_mark_length(const char *text, size_t length) {
+size_t csv_internal_format_mark_length(const char *text, size_t length) {
   if (length < CSV_BYTE_ORDER_MARK_LENGTH) {
     return 0;
   }

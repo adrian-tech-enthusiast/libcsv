@@ -15,7 +15,7 @@
 /**
  * The room for the reason of a refusal, with its closing zero byte. The longest reason
  * that the library writes, with three numbers of 20 digits, takes 108 bytes. The rest is
- * for the reasons of a program's own csv_table_visitor.
+ * for the reasons of a program's own csv_visit_row_function.
  */
 #define CSV_REASON_SIZE 256
 
@@ -174,7 +174,7 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
  *   The reader, which csv_reader_destroy() frees; NULL when an argument is
  *   refused or there is no memory left.
  */
-struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
+struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
 
 /**
  * Read the next record.
@@ -209,7 +209,7 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
  *   refused. Two reasons are about the call, and have no line: that there was no
  *   record_out, and "there is no reader" for NULL. The reader owns the text.
  */
-const char *csv_reader_error(const struct csv_reader *reader);
+const char* csv_reader_error(const struct csv_reader *reader);
 
 /**
  * Free a reader and the record it holds. The file stays open.
@@ -241,7 +241,7 @@ void csv_reader_destroy(struct csv_reader *reader);
  *   The record, which csv_record_destroy() frees; NULL when an argument or the
  *   text is refused, or there is no memory left. A reason of NULL is refused too.
  */
-struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]);
+struct csv_record* csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]);
 
 /**
  * Free a record that csv_parse_record() gave.
@@ -272,7 +272,7 @@ void csv_record_destroy(struct csv_record *record);
  *   0 to accept the row; every other number refuses it. Then csv_read_table() keeps what
  *   was written into the reason, or writes its own when nothing was.
  */
-typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
+typedef int (*csv_visit_row_function)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
 
 /**
  * A table whose header is known, and what happens with its rows. A field that is left
@@ -298,9 +298,9 @@ struct csv_table {
   /**
    * Handles each row after the header. NULL is refused.
    *
-   * @var csv_table_visitor visit_row.
+   * @var csv_visit_row_function visit_row.
    */
-  csv_table_visitor visit_row;
+  csv_visit_row_function visit_row;
 
   /**
    * Handed to visit_row as it is. It may be left out.

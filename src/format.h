@@ -35,7 +35,7 @@
  * @return int
  *   0 on success; 1 when the format is refused.
  */
-int csv_format_check(const struct csv_format *format, struct csv_format *checked_format);
+int csv_internal_format_check(const struct csv_format *format, struct csv_format *checked_format);
 
 /**
  * Give the length of the byte-order mark that a text starts with.
@@ -48,6 +48,6 @@ int csv_format_check(const struct csv_format *format, struct csv_format *checked
  * @return size_t
  *   CSV_BYTE_ORDER_MARK_LENGTH, or 0 when the text doesn't start with the mark.
  */
-size_t csv_format_mark_length(const char *text, size_t length);
+size_t csv_internal_format_mark_length(const char *text, size_t length);
 
 #endif // FORMAT_H

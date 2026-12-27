@@ -45,7 +45,7 @@ static void read_first_block(struct csv_reader *reader) {
   }
   // No more than the mark is read, so that it is never cut in two.
   read_block(reader, CSV_BYTE_ORDER_MARK_LENGTH);
-  reader->block_position = csv_format_mark_length(reader->block, reader->block_length);
+  reader->block_position = csv_internal_format_mark_length(reader->block, reader->block_length);
 }
 
 /**
@@ -61,9 +61,9 @@ static void read_first_block(struct csv_reader *reader) {
  */
 static enum csv_parser_result finish_file(struct csv_reader *reader) {
   if (ferror(reader->stream) != 0) {
-    return csv_parser_refuse(&reader->parser, CSV_REFUSAL_READ_ERROR, reader->parser.line_number);
+    return csv_internal_parser_refuse(&reader->parser, CSV_REFUSAL_READ_ERROR, reader->parser.line_number);
   }
-  return csv_parser_finish(&reader->parser);
+  return csv_internal_parser_finish(&reader->parser);
 }
 
 /**
@@ -80,7 +80,7 @@ static enum csv_parser_result take_block(struct csv_reader *reader) {
   const char *bytes = reader->block + reader->block_position;
   size_t length = reader->block_length - reader->block_position;
   size_t used_length = 0;
-  enum csv_parser_result result = csv_parser_take(&reader->parser, bytes, length, &used_length);
+  enum csv_parser_result result = csv_internal_parser_take(&reader->parser, bytes, length, &used_length);
   reader->block_position += used_length;
   return result;
 }
@@ -116,7 +116,7 @@ static enum csv_parser_result continue_record(struct csv_reader *reader) {
  *   CSV_PARSER_RECORD, CSV_PARSER_END or CSV_PARSER_REFUSED.
  */
 static enum csv_parser_result parse_record(struct csv_reader *reader) {
-  csv_parser_start_record(&reader->parser);
+  csv_internal_parser_start_record(&reader->parser);
   if (reader->is_started == 0) {
     read_first_block(reader);
   }
@@ -144,7 +144,7 @@ static enum csv_status read_next_record(struct csv_reader *reader) {
   if (result == CSV_PARSER_END) {
     return CSV_END;
   }
-  csv_parser_write_reason(&reader->parser, reader->error);
+  csv_internal_parser_write_reason(&reader->parser, reader->error);
   return CSV_FAILURE;
 }
 
@@ -171,7 +171,7 @@ static enum csv_status refuse_missing_place(struct csv_reader *reader) {
  * @return struct csv_reader*
  *   The reader, with only its block set; NULL when there is no memory left.
  */
-static struct csv_reader *allocate_reader(size_t block_size) {
+static struct csv_reader* allocate_reader(size_t block_size) {
   struct csv_reader *reader = allocator_allocate(1, sizeof(struct csv_reader));
   if (reader == NULL) {
     return NULL;
@@ -206,12 +206,12 @@ static void start_reader(struct csv_reader *reader, FILE *stream) {
 }
 
 /** {@inheritdoc} */
-struct csv_reader *csv_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size) {
+struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size) {
   if (stream == NULL || max_record_size == 0 || block_size == 0) {
     return NULL;
   }
   struct csv_format checked_format;
-  if (csv_format_check(format, &checked_format) != 0) {
+  if (csv_internal_format_check(format, &checked_format) != 0) {
     return NULL;
   }
   struct csv_reader *reader = allocate_reader(block_size);
@@ -219,13 +219,13 @@ struct csv_reader *csv_reader_create_with_block(FILE *stream, const struct csv_f
     return NULL;
   }
   start_reader(reader, stream);
-  csv_parser_init(&reader->parser, &checked_format, max_record_size);
+  csv_internal_parser_init(&reader->parser, &checked_format, max_record_size);
   return reader;
 }
 
 /** {@inheritdoc} */
-struct csv_reader *csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size) {
-  return csv_reader_create_with_block(stream, format, max_record_size, BLOCK_SIZE);
+struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size) {
+  return csv_internal_reader_create_with_block(stream, format, max_record_size, BLOCK_SIZE);
 }
 
 /** {@inheritdoc} */
@@ -252,7 +252,7 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
 }
 
 /** {@inheritdoc} */
-const char *csv_reader_error(const struct csv_reader *reader) {
+const char* csv_reader_error(const struct csv_reader *reader) {
   if (reader == NULL) {
     return "there is no reader";
   }
@@ -264,7 +264,7 @@ void csv_reader_destroy(struct csv_reader *reader) {
   if (reader == NULL) {
     return;
   }
-  csv_parser_clear(&reader->parser);
+  csv_internal_parser_clear(&reader->parser);
   allocator_free(reader->block);
   allocator_free(reader);
 }

@@ -20,16 +20,16 @@
  * @return const char*
  *   What is wrong with the text or the format; NULL when the parser can start.
  */
-static const char *prepare_parser(struct csv_parser *parser, const char *text, const struct csv_format *format) {
+static const char* prepare_parser(struct csv_parser *parser, const char *text, const struct csv_format *format) {
   if (text == NULL) {
     return "the text is NULL";
   }
   struct csv_format checked_format;
-  if (csv_format_check(format, &checked_format) != 0) {
+  if (csv_internal_format_check(format, &checked_format) != 0) {
     return CSV_FORMAT_REASON;
   }
   // The text itself is the limit.
-  csv_parser_init(parser, &checked_format, SIZE_MAX);
+  csv_internal_parser_init(parser, &checked_format, SIZE_MAX);
   return NULL;
 }
 
@@ -48,15 +48,15 @@ static const char *prepare_parser(struct csv_parser *parser, const char *text, c
  *   CSV_PARSER_RECORD, CSV_PARSER_END for an empty text, or CSV_PARSER_REFUSED.
  */
 static enum csv_parser_result take_whole_text(struct csv_parser *parser, const char *text, size_t length) {
-  size_t mark_length = csv_format_mark_length(text, length);
+  size_t mark_length = csv_internal_format_mark_length(text, length);
   size_t record_length = length - mark_length;
   size_t used_length = 0;
-  enum csv_parser_result result = csv_parser_take(parser, text + mark_length, record_length, &used_length);
+  enum csv_parser_result result = csv_internal_parser_take(parser, text + mark_length, record_length, &used_length);
   if (result == CSV_PARSER_MORE) {
-    return csv_parser_finish(parser);
+    return csv_internal_parser_finish(parser);
   }
   if (result == CSV_PARSER_RECORD && used_length < record_length) {
-    return csv_parser_refuse(parser, CSV_REFUSAL_SECOND_RECORD, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_SECOND_RECORD, parser->line_number);
   }
   return result;
 }
@@ -79,7 +79,7 @@ static enum csv_parser_result take_whole_text(struct csv_parser *parser, const c
  */
 static int fill_record(struct csv_record *record, struct csv_parser *parser, const char *text, size_t length) {
   if (take_whole_text(parser, text, length) == CSV_PARSER_REFUSED) {
-    csv_parser_clear(parser);
+    csv_internal_parser_clear(parser);
     return 1;
   }
   // The caller's record takes over the parser's three blocks.
@@ -98,13 +98,13 @@ static int fill_record(struct csv_record *record, struct csv_parser *parser, con
  * @return struct csv_record*
  *   NULL always.
  */
-static struct csv_record *refuse_text(char reason[CSV_REASON_SIZE], const char *message) {
+static struct csv_record* refuse_text(char reason[CSV_REASON_SIZE], const char *message) {
   (void)snprintf(reason, CSV_REASON_SIZE, "%s", message);
   return NULL;
 }
 
 /** {@inheritdoc} */
-struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]) {
+struct csv_record* csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]) {
   if (reason == NULL) {
     return NULL;
   }
@@ -118,7 +118,7 @@ struct csv_record *csv_parse_record(const char *text, size_t length, const struc
     return refuse_text(reason, "there is no memory left");
   }
   if (fill_record(record, &parser, text, length) != 0) {
-    csv_parser_write_reason(&parser, reason);
+    csv_internal_parser_write_reason(&parser, reason);
     allocator_free(record);
     return NULL;
   }

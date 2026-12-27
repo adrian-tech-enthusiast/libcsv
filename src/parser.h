@@ -285,7 +285,7 @@ struct csv_parser {
  * @param size_t max_record_size
  *   The most bytes a record may take, the line break after it not counted.
  */
-void csv_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size);
+void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size);
 
 /**
  * Start the next record, and forget the last one.
@@ -293,7 +293,7 @@ void csv_parser_init(struct csv_parser *parser, const struct csv_format *format,
  * @param struct csv_parser *parser
  *   The parser.
  */
-void csv_parser_start_record(struct csv_parser *parser);
+void csv_internal_parser_start_record(struct csv_parser *parser);
 
 /**
  * Take bytes until a record is complete, a byte is refused, or none is left.
@@ -311,7 +311,7 @@ void csv_parser_start_record(struct csv_parser *parser);
  *   CSV_PARSER_RECORD, CSV_PARSER_REFUSED, or CSV_PARSER_MORE when every byte
  *   was taken.
  */
-enum csv_parser_result csv_parser_take(struct csv_parser *parser, const char *bytes, size_t length, size_t *used_length);
+enum csv_parser_result csv_internal_parser_take(struct csv_parser *parser, const char *bytes, size_t length, size_t *used_length);
 
 /**
  * Tell the parser that the text ends here.
@@ -323,7 +323,7 @@ enum csv_parser_result csv_parser_take(struct csv_parser *parser, const char *by
  *   CSV_PARSER_RECORD for a last line without a line break, CSV_PARSER_END when
  *   no record was started, or CSV_PARSER_REFUSED.
  */
-enum csv_parser_result csv_parser_finish(struct csv_parser *parser);
+enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser);
 
 /**
  * Refuse the text.
@@ -338,7 +338,7 @@ enum csv_parser_result csv_parser_finish(struct csv_parser *parser);
  * @return enum csv_parser_result
  *   CSV_PARSER_REFUSED.
  */
-enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number);
+enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number);
 
 /**
  * Say why a text is refused.
@@ -350,7 +350,7 @@ enum csv_parser_result csv_parser_refuse(struct csv_parser *parser, enum csv_ref
  *   The reason, without the line and without the limit of a record; for a number
  *   that is no refusal, "it is refused".
  */
-const char *csv_refusal_describe(enum csv_refusal refusal);
+const char* csv_internal_refusal_describe(enum csv_refusal refusal);
 
 /**
  * Write the reason of a refusal with its line, such as "line 3: it holds a zero byte".
@@ -360,15 +360,15 @@ const char *csv_refusal_describe(enum csv_refusal refusal);
  * @param char reason[CSV_REASON_SIZE]
  *   Receives the reason.
  */
-void csv_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]);
+void csv_internal_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]);
 
 /**
  * Free the record of a parser, but not the parser. Why the text is refused stays, so
- * csv_parser_write_reason() can still tell it.
+ * csv_internal_parser_write_reason() can still tell it.
  *
  * @param struct csv_parser *parser
  *   The parser.
  */
-void csv_parser_clear(struct csv_parser *parser);
+void csv_internal_parser_clear(struct csv_parser *parser);
 
 #endif // PARSER_H
