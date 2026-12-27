@@ -6,6 +6,8 @@
 #include <allocator.h>
 #include "format.h"
 #include "parser.h"
+#include "record.h"
+#include "refusal.h"
 
 /**
  * Prepare a parser for the text of a caller.
@@ -48,6 +50,9 @@ static const char* prepare_parser(struct csv_parser *parser, const char *text, c
  *   CSV_PARSER_RECORD, CSV_PARSER_END for an empty text, or CSV_PARSER_REFUSED.
  */
 static enum csv_parser_result take_whole_text(struct csv_parser *parser, const char *text, size_t length) {
+  if (csv_internal_record_builder_reserve(&parser->builder, length) != 0) {
+    return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+  }
   size_t mark_length = csv_internal_format_mark_length(text, length);
   size_t record_length = length - mark_length;
   size_t used_length = 0;
@@ -87,22 +92,6 @@ static int fill_record(struct csv_record *record, struct csv_parser *parser, con
   return 0;
 }
 
-/**
- * Refuse a text with a finished reason.
- *
- * @param char reason[CSV_REASON_SIZE]
- *   Receives the reason.
- * @param const char *message
- *   The reason.
- *
- * @return struct csv_record*
- *   NULL always.
- */
-static struct csv_record* refuse_text(char reason[CSV_REASON_SIZE], const char *message) {
-  (void)snprintf(reason, CSV_REASON_SIZE, "%s", message);
-  return NULL;
-}
-
 /** {@inheritdoc} */
 struct csv_record* csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]) {
   if (reason == NULL) {
@@ -111,14 +100,16 @@ struct csv_record* csv_parse_record(const char *text, size_t length, const struc
   struct csv_parser parser;
   const char *wrong_argument = prepare_parser(&parser, text, format);
   if (wrong_argument != NULL) {
-    return refuse_text(reason, wrong_argument);
+    csv_internal_copy_reason(wrong_argument, reason);
+    return NULL;
   }
   struct csv_record *record = allocator_allocate(1, sizeof(struct csv_record));
   if (record == NULL) {
-    return refuse_text(reason, "there is no memory left");
+    csv_internal_copy_reason("there is no memory left", reason);
+    return NULL;
   }
   if (fill_record(record, &parser, text, length) != 0) {
-    csv_internal_parser_write_reason(&parser, reason);
+    csv_internal_refusal_write(&parser.refusal, reason);
     allocator_free(record);
     return NULL;
   }

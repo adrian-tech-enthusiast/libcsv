@@ -6,6 +6,13 @@
 #include "record.h"
 
 /**
+ * The most room that a text gets before it is read. A longer one grows from there, so that a
+ * very long text that is wrong at its beginning is refused for that, and not because so much
+ * memory is missing.
+ */
+#define FIRST_TEXT_SIZE 4096
+
+/**
  * Make sure that one more byte of text has room.
  *
  * @param struct csv_record_builder *builder
@@ -76,6 +83,20 @@ void csv_internal_record_builder_init(struct csv_record_builder *builder) {
   builder->field_capacity = 0;
   builder->length_capacity = 0;
   csv_internal_record_builder_start(builder, 0);
+}
+
+/** {@inheritdoc} */
+int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length) {
+  // A cell needs its bytes and a zero byte. That one has the place of the delimiter or the
+  // line break after the cell, and only the last cell can be without one. Quotes make a
+  // record shorter than its text: those around a cell aren't kept, and two inside are one.
+  size_t capacity = (text_length < FIRST_TEXT_SIZE) ? text_length + 1 : FIRST_TEXT_SIZE;
+  builder->record.text = allocator_allocate(capacity, sizeof(char));
+  if (builder->record.text == NULL) {
+    return 1;
+  }
+  builder->text_capacity = capacity;
+  return 0;
 }
 
 /** {@inheritdoc} */

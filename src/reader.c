@@ -5,7 +5,9 @@
 #include <stdint.h>
 #include <allocator.h>
 #include "format.h"
+#include "parser.h"
 #include "reader.h"
+#include "refusal.h"
 
 _Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
 
@@ -144,7 +146,7 @@ static enum csv_status read_next_record(struct csv_reader *reader) {
   if (result == CSV_PARSER_END) {
     return CSV_END;
   }
-  csv_internal_parser_write_reason(&reader->parser, reader->error);
+  csv_internal_refusal_write(&reader->parser.refusal, reader->error);
   return CSV_FAILURE;
 }
 
@@ -158,7 +160,7 @@ static enum csv_status read_next_record(struct csv_reader *reader) {
  *   CSV_FAILURE, with the reason in the reader.
  */
 static enum csv_status refuse_missing_place(struct csv_reader *reader) {
-  (void)snprintf(reader->error, sizeof(reader->error), "there is nowhere to put the record");
+  csv_internal_copy_reason("there is nowhere to put the record", reader->error);
   return CSV_FAILURE;
 }
 

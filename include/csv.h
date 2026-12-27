@@ -183,6 +183,13 @@ struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *form
  * that ends with an LF alone, records of different lengths, and a quote inside a
  * cell without quotes, which is text.
  *
+ * The last record needs no line break (rule 2), and nothing tells the caller that it is
+ * missing. Such a file can be complete, or its writer has stopped in the middle: then 12.5
+ * can be the beginning of 12.57. The reader can't know which of the two it is.
+ * csv_write_record() ends each record with an LF, so a caller who knows that it wrote the
+ * file can look at the last byte. Before more records are added, that line has to end:
+ * file_extend() of libfile does it.
+ *
  * After CSV_END or CSV_FAILURE, every later call gives the same answer. A NULL
  * record_out is a failure like any other.
  *
@@ -333,6 +340,9 @@ struct csv_table {
  * The header must hold the names of the table in their order, and nothing else. Each
  * row must have exactly column_count cells, so an empty line is refused. Reading stops
  * at the first refusal, and nothing is printed.
+ *
+ * The last row needs no line break, and visit_row isn't told that it is missing. Its last
+ * cell can be complete or only a beginning, as csv_read_record() says.
  *
  * @param FILE *stream
  *   The file, as for csv_reader_create(). The caller opens and closes it, and doesn't

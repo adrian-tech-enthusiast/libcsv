@@ -15,6 +15,7 @@
 #include <test.h>
 #include <unistd.h>
 #include "../src/reader.h"
+#include "../src/rules.h"
 #include "files.h"
 #include "reader_unit_tests.h"
 #include "reading.h"

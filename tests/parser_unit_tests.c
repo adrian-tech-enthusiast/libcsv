@@ -9,6 +9,8 @@
 #include <string.h>
 #include <test.h>
 #include "../src/parser.h"
+#include "../src/refusal.h"
+#include "../src/rules.h"
 #include "parser_unit_tests.h"
 
 /**
@@ -17,11 +19,11 @@
 struct reason_case {
 
   /**
-   * The refusal.
+   * The kind of the refusal.
    *
-   * @var enum csv_refusal refusal.
+   * @var enum csv_refusal_kind kind.
    */
-  enum csv_refusal refusal;
+  enum csv_refusal_kind kind;
 
   /**
    * The reason.
@@ -44,7 +46,7 @@ static const struct reason_case reason_cases[] = {
   {CSV_REFUSAL_NO_MEMORY, "there is no memory left for the record"},
   {CSV_REFUSAL_SECOND_RECORD, "there is text after the record"},
   {CSV_REFUSAL_READ_ERROR, "the file can't be read"},
-  {(enum csv_refusal)(CSV_REFUSAL_READ_ERROR + 1), "it is refused"},
+  {(enum csv_refusal_kind)(CSV_REFUSAL_READ_ERROR + 1), "it is refused"},
 };
 
 /**
@@ -111,7 +113,7 @@ int run_parser_unit_tests(void) {
   int failures = check_machine();
   failures += check_end_states();
   for (size_t i = 0; i < case_count; i++) {
-    const char *reason = csv_internal_refusal_describe(reason_cases[i].refusal);
+    const char *reason = csv_internal_refusal_describe(reason_cases[i].kind);
     int is_same = strcmp(reason, reason_cases[i].reason) == 0;
     failures += unit_test_report("csv_internal_refusal_describe()", is_same, reason_cases[i].reason);
   }

@@ -68,6 +68,20 @@ struct csv_record_builder {
 void csv_internal_record_builder_init(struct csv_record_builder *builder);
 
 /**
+ * Take the room for the record of a text whose length is known, so that it doesn't grow in
+ * small steps while the text is read. Only a text of 4096 bytes or more still grows.
+ *
+ * @param struct csv_record_builder *builder
+ *   The builder, which has no blocks yet.
+ * @param size_t text_length
+ *   The length of the text.
+ *
+ * @return int
+ *   0 on success; 1 when there is no memory left.
+ */
+int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length);
+
+/**
  * Start a new record, and forget the last one.
  *
  * @param struct csv_record_builder *builder

@@ -1,82 +1,10 @@
 /**
  * @file parser.c
- * @brief The rules of CSV as a table, and the steps that a byte goes through.
+ * @brief Take the bytes of a text one after another. rules.c says what a byte does, record.c
+ *   keeps it, and the parser tells when a record is complete, or why there is none.
  */
+#include <state_machine.h>
 #include "parser.h"
-
-/**
- * The quoting rules of CSV: what each kind of byte does in each state. The next
- * state CSV_STATE_RECORD_START means that the record is complete.
- *
- * The numbers are the rules of RFC 4180, section 2. A record ends at a CRLF (1), or
- * at an LF alone, which the RFC doesn't have. Delimiters stand between the cells (4).
- * A quote opens a cell only at its start (5). Behind it, delimiters and line breaks
- * are text (6), and two quotes are one (7). A quote later in a cell without quotes is
- * text, where rule 5 allows none.
- */
-static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KIND_COUNT] = {
-  [CSV_STATE_RECORD_START] = {
-    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
-    [CSV_KIND_QUOTE] = {CSV_ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
-    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_SKIP, CSV_STATE_LINE_END},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_SKIP, CSV_STATE_RECORD_START},
-    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
-  },
-  [CSV_STATE_CELL_START] = {
-    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
-    [CSV_KIND_QUOTE] = {CSV_ACTION_OPEN_QUOTE, CSV_STATE_QUOTED},
-    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
-  },
-  [CSV_STATE_PLAIN] = {
-    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
-    [CSV_KIND_QUOTE] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
-    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_PLAIN},
-  },
-  [CSV_STATE_QUOTED] = {
-    [CSV_KIND_DELIMITER] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
-    [CSV_KIND_QUOTE] = {CSV_ACTION_SKIP, CSV_STATE_QUOTE_SEEN},
-    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
-    [CSV_KIND_TEXT] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
-  },
-  [CSV_STATE_QUOTE_SEEN] = {
-    [CSV_KIND_DELIMITER] = {CSV_ACTION_END_CELL, CSV_STATE_CELL_START},
-    [CSV_KIND_QUOTE] = {CSV_ACTION_ADD, CSV_STATE_QUOTED},
-    [CSV_KIND_CARRIAGE_RETURN] = {CSV_ACTION_END_CELL, CSV_STATE_LINE_END},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_END_CELL, CSV_STATE_RECORD_START},
-    [CSV_KIND_TEXT] = {STATE_MACHINE_REFUSED, 0},
-  },
-  [CSV_STATE_LINE_END] = {
-    [CSV_KIND_DELIMITER] = {STATE_MACHINE_REFUSED, 0},
-    [CSV_KIND_QUOTE] = {STATE_MACHINE_REFUSED, 0},
-    [CSV_KIND_CARRIAGE_RETURN] = {STATE_MACHINE_REFUSED, 0},
-    [CSV_KIND_LINE_FEED] = {CSV_ACTION_SKIP, CSV_STATE_RECORD_START},
-    [CSV_KIND_TEXT] = {STATE_MACHINE_REFUSED, 0},
-  },
-};
-
-/**
- * The states in which a text may end: all of them but one. A quoted cell needs its
- * closing quote.
- *
- * This list is for state_machine_check(). csv_internal_parser_finish() has the same rule as one
- * comparison, because it also names the line of the quote. A test keeps both together.
- */
-static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_CELL_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
-
-/** {@inheritdoc} */
-const struct state_machine csv_machine = {
-  .table = &transitions,
-  .state_count = CSV_STATE_COUNT,
-  .event_count = CSV_KIND_COUNT,
-  .last_action = CSV_ACTION_SKIP,
-  .end_states = end_states,
-  .end_count = (int)(sizeof(end_states) / sizeof(end_states[0])),
-};
 
 /**
  * Tell what a byte means outside a quoted cell.
@@ -263,8 +191,7 @@ void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format
   parser->max_record_size = max_record_size;
   parser->line_number = 1;
   parser->quote_line_number = 0;
-  parser->refusal = CSV_REFUSAL_NONE;
-  parser->refusal_line_number = 0;
+  parser->refusal = (struct csv_refusal){.kind = CSV_REFUSAL_NONE, .max_record_size = max_record_size};
   csv_internal_record_builder_init(&parser->builder);
   csv_internal_parser_start_record(parser);
 }
@@ -305,46 +232,10 @@ enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser) {
 }
 
 /** {@inheritdoc} */
-enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_refusal refusal, size_t line_number) {
-  parser->refusal = refusal;
-  parser->refusal_line_number = line_number;
+enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_refusal_kind kind, size_t line_number) {
+  parser->refusal.kind = kind;
+  parser->refusal.line_number = line_number;
   return CSV_PARSER_REFUSED;
-}
-
-/** {@inheritdoc} */
-const char* csv_internal_refusal_describe(enum csv_refusal refusal) {
-  switch (refusal) {
-    case CSV_REFUSAL_NONE:
-      return "it isn't refused";
-    case CSV_REFUSAL_ZERO_BYTE:
-      return "it holds a zero byte";
-    case CSV_REFUSAL_OPEN_QUOTE:
-      return "the quote that opens here never closes";
-    case CSV_REFUSAL_TEXT_AFTER_QUOTE:
-      return "there is text after a closing quote";
-    case CSV_REFUSAL_LONE_CR:
-      return "a CR has no LF after it";
-    case CSV_REFUSAL_TOO_LARGE:
-      return "the record is too large";
-    case CSV_REFUSAL_NO_MEMORY:
-      return "there is no memory left for the record";
-    case CSV_REFUSAL_SECOND_RECORD:
-      return "there is text after the record";
-    case CSV_REFUSAL_READ_ERROR:
-      return "the file can't be read";
-    default:
-      return "it is refused";
-  }
-}
-
-/** {@inheritdoc} */
-void csv_internal_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]) {
-  if (parser->refusal == CSV_REFUSAL_TOO_LARGE) {
-    (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
-    return;
-  }
-  const char *description = csv_internal_refusal_describe(parser->refusal);
-  (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: %s", parser->refusal_line_number, description);
 }
 
 /** {@inheritdoc} */

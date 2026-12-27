@@ -31,6 +31,11 @@
 #define LARGE_TEXT_LENGTH (LARGE_FIELD_COUNT * sizeof(LARGE_FIELD_TEXT))
 
 /**
+ * The length of the long cell: longer than the room that a text gets before it is read.
+ */
+#define LONG_CELL_LENGTH 5000
+
+/**
  * The room for what is said about one job.
  */
 #define MAX_NAME_LENGTH 160
@@ -391,19 +396,32 @@ static int check_job(const struct allocating_job *job) {
 int run_allocation_unit_tests(void) {
   char large_text[LARGE_TEXT_LENGTH];
   write_large_text(large_text);
+  char long_cell[LONG_CELL_LENGTH + 1];
+  memset(long_cell, 'x', LONG_CELL_LENGTH);
+  long_cell[LONG_CELL_LENGTH] = '\0';
+  struct cells no_cells = {"", 0, "", 0};
   struct cells two_cells = {"a,a\n", 4, "a", 2};
-  // There, the room for the cells grows before the one for the text.
+  // A reader takes the room for these cells before the one for their text.
   struct cells empty_cells = {",\n", 2, "", 2};
   // This cell ends with the text, and not with a line break.
   struct cells last_cell = {"\"\"", 2, "", 1};
+  // This record needs all the room that is taken: one byte more than its text.
+  struct cells full_cells = {",", 1, "", 2};
+  struct cells long_cells = {long_cell, LONG_CELL_LENGTH, long_cell, 1};
   struct cells large_cells = {large_text, sizeof(large_text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT};
   // A record takes three blocks: its text, its cells and their lengths. Each begins with
-  // room for 16. The large one lets the text grow five times, and the others twice.
+  // room for 16. The large one lets the cells and their lengths grow twice.
+  // A reader lets the text grow five times too. csv_parse_record() knows its length, so
+  // only the long cell grows there, and once.
   const struct allocating_job jobs[] = {
+    {"csv_parse_record()", "an empty text", parse_cells, &no_cells, 2},
     {"csv_parse_record()", "two cells", parse_cells, &two_cells, 4},
     {"csv_parse_record()", "an empty cell first", parse_cells, &empty_cells, 4},
     {"csv_parse_record()", "an empty cell without a line break", parse_cells, &last_cell, 4},
-    {"csv_parse_record()", "a large record", parse_cells, &large_cells, 13},
+    {"csv_parse_record()", "two empty cells without a line break", parse_cells, &full_cells, 4},
+    {"csv_parse_record()", "a large record", parse_cells, &large_cells, 8},
+    {"csv_parse_record()", "a cell of 5000 bytes", parse_cells, &long_cells, 5},
+    {"csv_read_record()", "an empty cell first", read_file, &empty_cells, 5},
     {"csv_read_record()", "a large record", read_file, &large_cells, 14},
     {"csv_read_table()", "one row", read_small_table, NULL, 5},
   };
