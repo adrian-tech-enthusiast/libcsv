@@ -26,13 +26,12 @@
 #define MAX_FIELD_COUNT 4
 
 /**
- * The room for the first eight bytes of a record, and a zero byte.
+ * The room for "Arequipa,Pe", the beginning of a record, and a zero byte.
  */
-#define SMALL_MEMORY_SIZE 9
+#define SMALL_MEMORY_SIZE 12
 
 /**
- * The size of the buffer in front of the full disk. It is large enough for the
- * C library to fill it before it asks the disk.
+ * The size of the buffer in front of a full disk: larger than each record.
  */
 #define DISK_BUFFER_SIZE 256
 
@@ -70,7 +69,7 @@ struct record_case {
   size_t field_count;
 
   /**
-   * The bytes expected.
+   * The bytes expected; none when the record is refused.
    *
    * @var const char *expected.
    */
@@ -78,9 +77,9 @@ struct record_case {
 };
 
 /**
- * A call that is refused before it writes.
+ * A format that is refused.
  */
-struct refusal_case {
+struct refused_format {
 
   /**
    * What is wrong.
@@ -95,20 +94,26 @@ struct refusal_case {
    * @var struct csv_format format.
    */
   struct csv_format format;
+};
+
+/**
+ * A stream to a memory with little room.
+ */
+struct small_memory {
 
   /**
-   * The cells.
+   * What was written. The stream keeps the last byte for a zero, so the text ends there.
    *
-   * @var const char *fields[MAX_FIELD_COUNT].
+   * @var char bytes[SMALL_MEMORY_SIZE].
    */
-  const char *fields[MAX_FIELD_COUNT];
+  char bytes[SMALL_MEMORY_SIZE];
 
   /**
-   * The number of cells.
+   * The stream, without a buffer.
    *
-   * @var size_t field_count.
+   * @var FILE *stream.
    */
-  size_t field_count;
+  FILE *stream;
 };
 
 /**
@@ -157,69 +162,92 @@ static const struct record_case record_cases[] = {
 };
 
 /**
- * The calls that are refused.
+ * The number of records that are written.
  */
-static const struct refusal_case refusal_cases[] = {
-  {"the first cell is NULL", {',', '"'}, {NULL, "b"}, 2},
-  {"the last cell is NULL", {',', '"'}, {"a", "b", NULL}, 3},
-  {"the delimiter is the quote", {'"', '"'}, {"a"}, 1},
-  {"the delimiter is a zero byte", {'\0', '"'}, {"a"}, 1},
-  {"the delimiter is a CR", {'\r', '"'}, {"a"}, 1},
-  {"the delimiter is an LF", {'\n', '"'}, {"a"}, 1},
-  {"the delimiter is the byte 128", {'\x80', '"'}, {"a"}, 1},
-  {"the delimiter is the byte 255", {'\xFF', '"'}, {"a"}, 1},
-  {"the quote is a zero byte", {',', '\0'}, {"a"}, 1},
-  {"the quote is a CR", {',', '\r'}, {"a"}, 1},
-  {"the quote is an LF", {',', '\n'}, {"a"}, 1},
-  {"the quote is the byte 128", {',', '\x80'}, {"a"}, 1},
-  {"the format is refused and there are no cells", {',', ','}, {NULL}, 0},
+#define RECORD_CASE_COUNT (sizeof(record_cases) / sizeof(record_cases[0]))
+
+/**
+ * Records with a cell that is missing.
+ */
+static const struct record_case refused_records[] = {
+  {"the first cell is NULL", NULL, {NULL, "b"}, 2, ""},
+  {"the last cell is NULL", NULL, {"a", "b", NULL}, 3, ""},
 };
 
 /**
- * Write each record of the table into an empty file, and compare its bytes.
+ * The formats that are refused.
+ */
+static const struct refused_format refused_formats[] = {
+  {"the delimiter is the quote", {'"', '"'}},
+  {"the delimiter is a zero byte", {'\0', '"'}},
+  {"the delimiter is a CR", {'\r', '"'}},
+  {"the delimiter is an LF", {'\n', '"'}},
+  {"the delimiter is the byte 128", {'\x80', '"'}},
+  {"the delimiter is the byte 255", {'\xFF', '"'}},
+  {"the quote is a zero byte", {',', '\0'}},
+  {"the quote is a CR", {',', '\r'}},
+  {"the quote is an LF", {',', '\n'}},
+  {"the quote is the byte 128", {',', '\x80'}},
+};
+
+/**
+ * Write a record into an empty file.
+ *
+ * @param const struct record_case *record
+ *   The record, and the bytes it is written as.
+ *
+ * @return int
+ *   1 when the file holds the bytes, and a status of 0 goes with bytes and 1 with none;
+ *   otherwise 0.
+ */
+static int is_written_right(const struct record_case *record) {
+  FILE *stream = unit_test_open_text("", 0);
+  if (stream == NULL) {
+    printf("A temporary file can't be made.\n");
+    return 0;
+  }
+  int status = csv_write_record(stream, record->format, record->fields, record->field_count);
+  size_t length = strlen(record->expected);
+  int is_refused = length == 0;
+  int is_right = status == is_refused && unit_test_stream_holds(stream, record->expected, length);
+  fclose(stream);
+  return is_right;
+}
+
+/**
+ * Write each record of a table.
+ *
+ * @param const struct record_case *records
+ *   The records.
+ * @param size_t record_count
+ *   The number of records.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_records(void) {
+static int check_records(const struct record_case *records, size_t record_count) {
   int failures = 0;
-  size_t case_count = sizeof(record_cases) / sizeof(record_cases[0]);
-  for (size_t i = 0; i < case_count; i++) {
-    const struct record_case *record = &record_cases[i];
-    FILE *stream = unit_test_open_text("", 0);
-    if (stream == NULL) {
-      failures += unit_test_report(SUBJECT, 0, "a temporary file can't be made");
-      continue;
-    }
-    int status = csv_write_record(stream, record->format, record->fields, record->field_count);
-    size_t expected_length = strlen(record->expected);
-    int is_as_expected = status == 0 && unit_test_stream_holds(stream, record->expected, expected_length) != 0;
-    failures += unit_test_report(SUBJECT, is_as_expected, record->name);
-    fclose(stream);
+  for (size_t i = 0; i < record_count; i++) {
+    int is_right = is_written_right(&records[i]);
+    failures += unit_test_report(SUBJECT, is_right, records[i].name);
   }
   return failures;
 }
 
 /**
- * Make each call of the refusals' table, and check that nothing is written.
+ * Write in each format that is refused: a record of one cell, and one without cells.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_refusals(void) {
+static int check_refused_formats(void) {
   int failures = 0;
-  size_t case_count = sizeof(refusal_cases) / sizeof(refusal_cases[0]);
-  for (size_t i = 0; i < case_count; i++) {
-    const struct refusal_case *refusal = &refusal_cases[i];
-    FILE *stream = unit_test_open_text("", 0);
-    if (stream == NULL) {
-      failures += unit_test_report(SUBJECT, 0, "a temporary file can't be made");
-      continue;
-    }
-    int status = csv_write_record(stream, &refusal->format, refusal->fields, refusal->field_count);
-    int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0) != 0;
-    failures += unit_test_report(SUBJECT, is_as_expected, refusal->name);
-    fclose(stream);
+  for (size_t i = 0; i < sizeof(refused_formats) / sizeof(refused_formats[0]); i++) {
+    const struct csv_format *format = &refused_formats[i].format;
+    const struct record_case one_cell = {.format = format, .fields = {"a"}, .field_count = 1, .expected = ""};
+    const struct record_case no_cells = {.format = format, .field_count = 0, .expected = ""};
+    int is_right = is_written_right(&one_cell) && is_written_right(&no_cells);
+    failures += unit_test_report(SUBJECT, is_right, refused_formats[i].name);
   }
   return failures;
 }
@@ -232,19 +260,18 @@ static int check_refusals(void) {
  */
 static int check_null_arguments(void) {
   const char *fields[] = {"a"};
+  int status = csv_write_record(NULL, NULL, fields, 1);
+  int failures = unit_test_report(SUBJECT, status == 1, "the stream is NULL");
   FILE *stream = unit_test_open_text("", 0);
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+    return failures + unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  int failures = 0;
-  int status = csv_write_record(NULL, NULL, fields, 1);
-  failures += unit_test_report(SUBJECT, (status == 1), "the stream is NULL");
   status = csv_write_record(stream, NULL, NULL, 1);
-  int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0) != 0;
+  int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0);
   failures += unit_test_report(SUBJECT, is_as_expected, "the cells are NULL");
   rewind(stream);
   status = csv_write_record(stream, NULL, NULL, 0);
-  is_as_expected = status == 0 && unit_test_stream_holds(stream, "\n", 1) != 0;
+  is_as_expected = status == 0 && unit_test_stream_holds(stream, "\n", 1);
   failures += unit_test_report(SUBJECT, is_as_expected, "no cells may be NULL");
   fclose(stream);
   return failures;
@@ -257,52 +284,101 @@ static int check_null_arguments(void) {
  *   The number of checks that failed.
  */
 static int check_records_in_a_row(void) {
-  const char *header[] = {"id", "note"};
-  const char *row[] = {"1", "a,b"};
   FILE *stream = unit_test_open_text("", 0);
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
+  const char *header[] = {"id", "note"};
+  const char *row[] = {"1", "a,b"};
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
-  int is_as_expected = status == 0 && unit_test_stream_holds(stream, "id,note\n1,\"a,b\"\n", 16) != 0;
-  int failures = unit_test_report(SUBJECT, is_as_expected, "two records in a row");
+  const char *expected = "id,note\n1,\"a,b\"\n";
+  size_t length = strlen(expected);
+  int is_as_expected = status == 0 && unit_test_stream_holds(stream, expected, length);
   fclose(stream);
-  return failures;
+  return unit_test_report(SUBJECT, is_as_expected, "two records in a row");
 }
 
 /**
- * Write a record to a full disk, through a buffer with little room left.
+ * Write a record to a disk with little room.
  *
  * @param const struct record_case *record
  *   The record.
  * @param size_t room
- *   The number of bytes that the buffer still takes. The next one is the first
- *   that the disk is asked for.
+ *   The number of bytes that the disk takes.
  *
  * @return int
- *   What csv_write_record() returned; -1 when the test itself failed.
+ *   What csv_write_record() returned; -1 when the disk can't be opened.
  */
-static int write_to_full_disk(const struct record_case *record, size_t room) {
+static int write_to_small_disk(const struct record_case *record, size_t room) {
   char buffer[DISK_BUFFER_SIZE];
-  FILE *stream = unit_test_open_full_disk();
+  FILE *stream = unit_test_open_nearly_full_disk(buffer, sizeof(buffer), room);
   if (stream == NULL) {
     return -1;
   }
-  if (setvbuf(stream, buffer, _IOFBF, sizeof(buffer)) != 0) {
-    fclose(stream);
-    return -1;
-  }
-  for (size_t i = room; i < sizeof(buffer); i++) {
-    fputc('x', stream);
-  }
-  int status = -1;
-  if (ferror(stream) == 0) {
-    status = csv_write_record(stream, record->format, record->fields, record->field_count);
-  }
+  int status = csv_write_record(stream, record->format, record->fields, record->field_count);
   // What is in the buffer can't be written either.
   fclose(stream);
   return status;
+}
+
+/**
+ * Fail the write at each byte of a record.
+ *
+ * @param const struct record_case *record
+ *   The record.
+ *
+ * @return int
+ *   1 when csv_write_record() gives 1 each time, and 0 when there is room for the whole
+ *   record; otherwise 0. Only fclose() can see then that the disk is full.
+ */
+static int is_each_failure_told(const struct record_case *record) {
+  size_t length = strlen(record->expected);
+  for (size_t room = 0; room <= length; room++) {
+    int status = write_to_small_disk(record, room);
+    int is_too_small = room < length;
+    if (status != is_too_small) {
+      printf("With room for %zu bytes, csv_write_record() returned %d.\n", room, status);
+      return 0;
+    }
+  }
+  return 1;
+}
+
+/**
+ * Write each record of the table to a disk that is too small for it.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_failed_writes(void) {
+  int failures = 0;
+  for (size_t i = 0; i < RECORD_CASE_COUNT; i++) {
+    int is_told = is_each_failure_told(&record_cases[i]);
+    failures += unit_test_report(SUBJECT, is_told, record_cases[i].name);
+  }
+  return failures;
+}
+
+/**
+ * Write a record into a small memory, and compare what is there afterwards.
+ *
+ * @param struct small_memory *small
+ *   The memory, and the stream to it.
+ * @param const char *city
+ *   The first cell.
+ * @param int expected_status
+ *   What csv_write_record() has to return.
+ * @param const char *expected
+ *   What has to be in the memory.
+ *
+ * @return int
+ *   1 when both are right; otherwise 0.
+ */
+static int leaves_in_memory(struct small_memory *small, const char *city, int expected_status, const char *expected) {
+  const char *fields[] = {city, "Peru"};
+  int status = csv_write_record(small->stream, NULL, fields, 2);
+  return status == expected_status && strcmp(small->bytes, expected) == 0;
 }
 
 /**
@@ -312,70 +388,34 @@ static int write_to_full_disk(const struct record_case *record, size_t room) {
  *   The number of checks that failed.
  */
 static int check_record_after_a_failed_one(void) {
-  // The stream keeps the last byte for a zero, so the text ends there.
-  char memory[SMALL_MEMORY_SIZE] = "";
-  FILE *stream = fmemopen(memory, sizeof(memory), "w");
-  if (stream == NULL) {
+  struct small_memory small = {.bytes = ""};
+  small.stream = fmemopen(small.bytes, sizeof(small.bytes), "w");
+  if (small.stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a stream to a small memory can't be made");
   }
-  setbuf(stream, NULL);
-  const char *city_and_country[] = {"Quito", "Ecuador"};
-  const char *city[] = {"Lima"};
-  int status = csv_write_record(stream, NULL, city_and_country, 2);
-  int is_half = strcmp(memory, "Quito,Ec") == 0;
-  int failures = unit_test_report(SUBJECT, status == 1 && is_half, "the room ends in the middle of a record");
+  setbuf(small.stream, NULL);
+  int is_right = leaves_in_memory(&small, "Arequipa", 1, "Arequipa,Pe");
+  int failures = unit_test_report(SUBJECT, is_right, "the room ends in the middle of a record");
   // There is room at the start again. fseek() leaves the error of the stream.
-  int seek_status = fseek(stream, 0, SEEK_SET);
-  status = csv_write_record(stream, NULL, city, 1);
-  is_half = strcmp(memory, "Quito,Ec") == 0;
-  failures += unit_test_report(SUBJECT, seek_status == 0 && status == 1 && is_half, "nothing is written after a failed write, also when there is room again");
-  clearerr(stream);
-  status = csv_write_record(stream, NULL, city, 1);
-  int is_written = strcmp(memory, "Lima\n,Ec") == 0;
-  failures += unit_test_report(SUBJECT, status == 0 && is_written, "clearerr() lets the next record through");
-  fclose(stream);
-  return failures;
-}
-
-/**
- * Fail the write at each byte of each record of the table.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_failed_writes(void) {
-  int failures = 0;
-  size_t case_count = sizeof(record_cases) / sizeof(record_cases[0]);
-  for (size_t i = 0; i < case_count; i++) {
-    const struct record_case *record = &record_cases[i];
-    size_t length = strlen(record->expected);
-    int is_each_reported = 1;
-    for (size_t room = 0; room < length; room++) {
-      int status = write_to_full_disk(record, room);
-      if (status != 1) {
-        printf("With room for %zu bytes, csv_write_record() returned %d.\n", room, status);
-        is_each_reported = 0;
-      }
-    }
-    // With room for the whole record, only fclose() can see the full disk.
-    int whole_status = write_to_full_disk(record, length);
-    failures += unit_test_report(SUBJECT, is_each_reported != 0 && whole_status == 0, record->name);
-  }
+  int seek_status = fseek(small.stream, 0, SEEK_SET);
+  is_right = seek_status == 0 && leaves_in_memory(&small, "Lima", 1, "Arequipa,Pe");
+  failures += unit_test_report(SUBJECT, is_right, "nothing is written after a failed write, also when there is room again");
+  clearerr(small.stream);
+  is_right = leaves_in_memory(&small, "Lima", 0, "Lima,Peru\ne");
+  failures += unit_test_report(SUBJECT, is_right, "clearerr() lets the next record through");
+  fclose(small.stream);
   return failures;
 }
 
 /** {@inheritdoc} */
 int run_write_record_unit_tests(void) {
-  int failures = check_records();
-  failures += check_refusals();
+  int failures = check_records(record_cases, RECORD_CASE_COUNT);
+  failures += check_records(refused_records, sizeof(refused_records) / sizeof(refused_records[0]));
+  failures += check_refused_formats();
   failures += check_null_arguments();
   failures += check_records_in_a_row();
   printf("On a full disk:\n");
   failures += check_failed_writes();
   failures += check_record_after_a_failed_one();
-  if (failures > 0) {
-    printf("%d checks of csv_write_record() failed.\n", failures);
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

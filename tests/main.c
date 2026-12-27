@@ -3,57 +3,38 @@
  * @brief The test program: it runs the tests of each file, and counts the memory blocks.
  */
 
-#include <stdio.h>
 #include <stdlib.h>
-#include <allocator.h>
-#include <allocator_counter.h>
+#include <test.h>
 #include "allocation_unit_tests.h"
 #include "parse_record_unit_tests.h"
 #include "parser_unit_tests.h"
 #include "random_unit_tests.h"
 #include "read_table_unit_tests.h"
 #include "reader_unit_tests.h"
+#include "test_memory.h"
 #include "write_record_unit_tests.h"
 
 /**
- * Run every unit test, and check after each group that no block is left.
+ * Run every group of tests. None may leave a block of memory or an open file.
  *
  * @return int
  *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
  */
 int main(void) {
-  // The counter stands before malloc(), and has to stay as long as the program
-  // uses memory.
-  static struct allocator_counter counter;
-  if (allocator_counter_start(&counter, NULL) != 0) {
-    printf("[Failed] The counter could not be started.\n");
+  if (test_memory_start() != 0) {
+    (void)unit_test_report("the counter", 0, "it stands before malloc()");
     return EXIT_FAILURE;
   }
-  const struct allocator counting_allocator = allocator_counter_functions(&counter);
-  if (allocator_set(&counting_allocator) != 0) {
-    printf("[Failed] The counter could not be set as the allocator.\n");
-    return EXIT_FAILURE;
-  }
-
-  int (*groups[])(void) = {
-    run_write_record_unit_tests,
-    run_parser_unit_tests,
-    run_reader_unit_tests,
-    run_read_table_unit_tests,
-    run_parse_record_unit_tests,
-    run_random_unit_tests
+  static const struct unit_test_group groups[] = {
+    {"writing a record", run_write_record_unit_tests},
+    {"the parser", run_parser_unit_tests},
+    {"the reader", run_reader_unit_tests},
+    {"reading a table", run_read_table_unit_tests},
+    {"parsing a record", run_parse_record_unit_tests},
+    {"random records and texts", run_random_unit_tests},
+    {"missing memory", run_allocation_unit_tests},
   };
-  for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
-    int status = groups[i]();
-    size_t block_count = allocator_counter_blocks(&counter);
-    if (block_count != 0) {
-      printf("[Failed] After test group %zu, %zu blocks are left.\n", i + 1, block_count);
-    }
-    if (status != EXIT_SUCCESS || block_count != 0) {
-      return EXIT_FAILURE;
-    }
-  }
-
-  // These make allocations fail.
-  return run_allocation_unit_tests(&counter);
+  size_t group_count = sizeof(groups) / sizeof(groups[0]);
+  const struct allocator_counter *counter = test_memory_counter();
+  return unit_test_run_groups(groups, group_count, test_memory_blocks, counter);
 }

@@ -27,13 +27,13 @@
  *
  * @param const struct text_case *text_case
  *   The text.
- * @param char *reason
- *   Receives the reason of a refusal, CSV_REASON_SIZE bytes.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Receives the reason of a refusal.
  *
  * @return struct csv_record*
  *   The record; NULL when the text is refused.
  */
-static struct csv_record *parse_case(const struct text_case *text_case, char *reason) {
+static struct csv_record *parse_case(const struct text_case *text_case, char reason[CSV_REASON_SIZE]) {
   // The text ends where its block ends, so Valgrind reports a byte read after
   // it. One byte before it gives an empty text an address too.
   size_t block_size = strlen(text_case->text) + 1;
@@ -175,9 +175,5 @@ int run_parse_record_unit_tests(void) {
   int failures = check_texts();
   failures += check_refusals();
   failures += check_length();
-  if (failures > 0) {
-    printf("%d checks of csv_parse_record() failed.\n", failures);
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -98,6 +98,17 @@ extern const struct text_case text_cases[];
 extern const size_t text_case_count;
 
 /**
+ * A table for the tests that damage it: a header, quoted cells, a doubled quote, a comma
+ * and a line end inside quotes, an empty cell, and lines that end with a CRLF and an LF.
+ */
+extern const char damaged_table[];
+
+/**
+ * The length of the table: 68 bytes, and each gives about ten damaged copies.
+ */
+extern const size_t damaged_table_length;
+
+/**
  * Copy the text of a case, with its zero bytes in place.
  *
  * @param const char *text
@@ -128,5 +139,19 @@ void start_description(struct description *description);
  *   The record.
  */
 void describe_record(struct description *description, const struct csv_record *record);
+
+/**
+ * Compare two descriptions.
+ *
+ * @param const struct description *first
+ *   A description.
+ * @param const struct description *second
+ *   Another one.
+ *
+ * @return int
+ *   1 when they say the same; otherwise 0. A full one may lack records, so it is the same
+ *   as none.
+ */
+int is_same_description(const struct description *first, const struct description *second);
 
 #endif // TEXT_CASES_H
