@@ -1,3 +1,8 @@
+/**
+ * @file read_table_unit_tests.c
+ * @brief The tests of csv_read_table(): its rows, its reasons and its arguments.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,13 +159,13 @@ struct refusal_counter {
  * missing write is seen as a wrong reason and not as leftover text.
  *
  * @param char *reason
- *   The buffer, CSV_TABLE_REASON_SIZE bytes.
+ *   The buffer, CSV_REASON_SIZE bytes.
  */
 static void fill_reason(char *reason) {
-  for (size_t i = 0; i + 1 < CSV_TABLE_REASON_SIZE; i++) {
+  for (size_t i = 0; i + 1 < CSV_REASON_SIZE; i++) {
     reason[i] = '?';
   }
-  reason[CSV_TABLE_REASON_SIZE - 1] = '\0';
+  reason[CSV_REASON_SIZE - 1] = '\0';
 }
 
 /**
@@ -222,7 +227,7 @@ static int refusing_row(const struct csv_record *row, void *context, char *reaso
   (void)row;
   struct refusal_counter *counter = context;
   counter->call_count++;
-  (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "the visitor refuses this row");
+  (void)snprintf(reason, CSV_REASON_SIZE, "the visitor refuses this row");
   return 1;
 }
 
@@ -267,7 +272,7 @@ static int refusing_second_row(const struct csv_record *row, void *context, char
   if (counter->call_count != 2) {
     return 0;
   }
-  (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "the second row is refused");
+  (void)snprintf(reason, CSV_REASON_SIZE, "the second row is refused");
   return 1;
 }
 
@@ -288,8 +293,33 @@ static int refusing_second_row(const struct csv_record *row, void *context, char
 static int writing_accepting_row(const struct csv_record *row, void *context, char *reason) {
   (void)row;
   (void)context;
-  (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "ignored");
+  (void)snprintf(reason, CSV_REASON_SIZE, "ignored");
   return 0;
+}
+
+/**
+ * The table of the cities. Nobody keeps its rows.
+ */
+static const struct csv_table city_table = {.columns = city_columns, .column_count = 2, .visit_row = ignore_row};
+
+/**
+ * Refuse a row with a reason that fills the whole room, and has no zero byte.
+ *
+ * @param const struct csv_record *row
+ *   The row, unused.
+ * @param void *context
+ *   The context, unused.
+ * @param char *reason
+ *   Receives the reason.
+ *
+ * @return int
+ *   1 always.
+ */
+static int filling_row(const struct csv_record *row, void *context, char *reason) {
+  (void)row;
+  (void)context;
+  memset(reason, 'x', CSV_REASON_SIZE);
+  return 1;
 }
 
 /**
@@ -313,9 +343,10 @@ static int reads_table(const struct table_case *table_case) {
   start_description(&collected.description);
   collected.row_count = 0;
   collected.seen_context = NULL;
-  char reason[CSV_TABLE_REASON_SIZE];
+  const struct csv_table table = {.columns = table_case->columns, .column_count = table_case->column_count, .visit_row = collect_row, .context = &collected};
+  char reason[CSV_REASON_SIZE];
   fill_reason(reason);
-  int status = csv_read_table(stream, table_case->columns, table_case->column_count, collect_row, &collected, reason);
+  int status = csv_read_table(stream, &table, reason);
   fclose(stream);
   int is_status_right = (status == table_case->expected_status);
   int is_reason_right = (strcmp(reason, table_case->error) == 0);
@@ -357,42 +388,83 @@ static int check_zero_byte(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  char reason[CSV_TABLE_REASON_SIZE];
+  char reason[CSV_REASON_SIZE];
   fill_reason(reason);
-  int status = csv_read_table(stream, city_columns, 2, ignore_row, NULL, reason);
+  int status = csv_read_table(stream, &city_table, reason);
   fclose(stream);
-  int is_as_expected = (status == 1) && (strcmp(reason, "line 2: it holds a zero byte") == 0);
+  int is_as_expected = status == 1 && strcmp(reason, "line 2: it holds a zero byte") == 0;
   return unit_test_report(SUBJECT, is_as_expected, "a zero byte in a row");
 }
 
 /**
- * Tell whether one call with a bad argument is refused as expected.
- * A NULL expected_reason means the call gave no reason buffer, so
- * only its return is checked.
+ * A table that csv_read_table() refuses before it reads.
+ */
+struct refused_table {
+
+  /**
+   * What is wrong with it.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The table.
+   *
+   * @var struct csv_table table.
+   */
+  struct csv_table table;
+
+  /**
+   * The reason expected.
+   *
+   * @var const char *reason.
+   */
+  const char *reason;
+};
+
+/**
+ * Names of which the second is missing.
+ */
+static const char *const broken_columns[] = {"city", NULL};
+
+/**
+ * A format whose quote was left out.
+ */
+static const struct csv_format format_without_quote = {.delimiter = ';'};
+
+/**
+ * The tables that are refused, in the order in which their fields are looked at.
+ */
+static const struct refused_table refused_tables[] = {
+  {"the list of columns is NULL", {NULL, 2, ignore_row, NULL, NULL}, "the list of columns is NULL"},
+  {"the column count is 0", {city_columns, 0, ignore_row, NULL, NULL}, "the table has no columns"},
+  {"visit_row is NULL", {city_columns, 2, NULL, NULL, NULL}, "visit_row is NULL"},
+  {"a column name is NULL", {broken_columns, 2, ignore_row, NULL, NULL}, "a column name is NULL"},
+  {"the format has no quote", {city_columns, 2, ignore_row, NULL, &format_without_quote}, "the format needs a delimiter and a quote: two different ASCII characters, and no line break"},
+};
+
+/**
+ * Check a call that is refused before anything is read.
  *
  * @param FILE *stream
  *   The stream, or NULL.
- * @param const char *const *columns
- *   The columns, or NULL.
- * @param size_t column_count
- *   The number of columns.
- * @param csv_table_visitor visitor
- *   The visitor, or NULL.
- * @param char *reason
- *   The reason buffer, or NULL.
+ * @param const struct csv_table *table
+ *   The table, or NULL.
  * @param const char *expected_reason
- *   The reason expected, or NULL when there is no buffer.
+ *   The reason expected.
+ * @param const char *name
+ *   What is checked.
  *
  * @return int
- *   1 when the call returns 1 and, when there is a buffer, writes the
- *   reason; otherwise 0.
+ *   The number of checks that failed: 0 or 1.
  */
-static int argument_is_refused(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, char *reason, const char *expected_reason) {
-  int status = csv_read_table(stream, columns, column_count, visitor, NULL, reason);
-  if (expected_reason == NULL) {
-    return (status == 1);
-  }
-  return (status == 1) && (strcmp(reason, expected_reason) == 0);
+static int check_refusal(FILE *stream, const struct csv_table *table, const char *expected_reason, const char *name) {
+  char reason[CSV_REASON_SIZE];
+  fill_reason(reason);
+  int status = csv_read_table(stream, table, reason);
+  int is_reason_right = strcmp(reason, expected_reason) == 0;
+  return unit_test_report(SUBJECT, status == 1 && is_reason_right, name);
 }
 
 /**
@@ -406,29 +478,67 @@ static int check_refused_arguments(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  char reason[CSV_TABLE_REASON_SIZE];
-  fill_reason(reason);
-  int is_stream_refused = argument_is_refused(NULL, city_columns, 2, ignore_row, reason, "the stream is NULL");
-  int failures = unit_test_report(SUBJECT, is_stream_refused, "the stream is NULL");
-  fill_reason(reason);
-  int is_columns_refused = argument_is_refused(stream, NULL, 2, ignore_row, reason, "the list of columns is NULL");
-  failures += unit_test_report(SUBJECT, is_columns_refused, "the list of columns is NULL");
-  fill_reason(reason);
-  int is_count_refused = argument_is_refused(stream, city_columns, 0, ignore_row, reason, "the table has no columns");
-  failures += unit_test_report(SUBJECT, is_count_refused, "the column count is 0");
-  fill_reason(reason);
-  int is_visitor_refused = argument_is_refused(stream, city_columns, 2, NULL, reason, "the visitor is NULL");
-  failures += unit_test_report(SUBJECT, is_visitor_refused, "the visitor is NULL");
-  int is_reason_refused = argument_is_refused(stream, city_columns, 2, ignore_row, NULL, NULL);
-  failures += unit_test_report(SUBJECT, is_reason_refused, "the reason is NULL");
-  int is_both_refused = argument_is_refused(NULL, city_columns, 2, ignore_row, NULL, NULL);
-  failures += unit_test_report(SUBJECT, is_both_refused, "the stream and the reason are NULL");
-  const char *const broken_columns[] = {"city", NULL};
-  fill_reason(reason);
-  int is_name_refused = argument_is_refused(stream, broken_columns, 2, ignore_row, reason, "a column name is NULL");
-  failures += unit_test_report(SUBJECT, is_name_refused, "a column name is NULL");
+  int failures = check_refusal(NULL, &city_table, "the stream is NULL", "the stream is NULL");
+  failures += check_refusal(stream, NULL, "the table is NULL", "the table is NULL");
+  for (size_t i = 0; i < sizeof(refused_tables) / sizeof(refused_tables[0]); i++) {
+    failures += check_refusal(stream, &refused_tables[i].table, refused_tables[i].reason, refused_tables[i].name);
+  }
+  int status = csv_read_table(stream, &city_table, NULL);
+  failures += unit_test_report(SUBJECT, status == 1, "the reason is NULL");
+  status = csv_read_table(NULL, &city_table, NULL);
+  failures += unit_test_report(SUBJECT, status == 1, "the stream and the reason are NULL");
+  int first_byte = fgetc(stream);
+  failures += unit_test_report(SUBJECT, first_byte == 'c', "nothing is read when an argument is refused");
   fclose(stream);
   return failures;
+}
+
+/**
+ * Read a table in a format of its own.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_format(void) {
+  const char *text = "city;country\n'Quito;1';\"Ecuador\"\n";
+  size_t length = strlen(text);
+  FILE *stream = unit_test_open_text(text, length);
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+  }
+  const struct csv_format format = {.delimiter = ';', .quote = '\''};
+  struct collected_rows collected = {.row_count = 0, .seen_context = NULL};
+  start_description(&collected.description);
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = collect_row, .context = &collected, .format = &format};
+  char reason[CSV_REASON_SIZE];
+  fill_reason(reason);
+  int status = csv_read_table(stream, &table, reason);
+  fclose(stream);
+  int is_as_expected = status == 0 && strcmp(collected.description.text, "2[Quito;1][\"Ecuador\"]") == 0;
+  return unit_test_report(SUBJECT, is_as_expected, "a semicolon and another quote");
+}
+
+/**
+ * Check that a reason ends in its room, also when the visitor left no zero byte.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_reason_without_an_end(void) {
+  FILE *stream = unit_test_open_text("city,country\nQuito,Ecuador\n", 27);
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+  }
+  struct csv_table table = city_table;
+  table.visit_row = filling_row;
+  // The room goes on, so that a missing end is seen, and nothing behind the array is read.
+  char reason[CSV_REASON_SIZE + 2];
+  memset(reason, '?', sizeof(reason));
+  reason[CSV_REASON_SIZE + 1] = '\0';
+  int status = csv_read_table(stream, &table, reason);
+  fclose(stream);
+  int is_as_expected = status == 1 && strlen(reason) == CSV_REASON_SIZE - 1 && reason[CSV_REASON_SIZE] == '?';
+  return unit_test_report(SUBJECT, is_as_expected, "a reason that fills the room gets its end");
 }
 
 /**
@@ -455,11 +565,12 @@ static int reads_with_visitor(const char *text, csv_table_visitor visitor, void 
     printf("The text can't be opened.\n");
     return 0;
   }
-  char reason[CSV_TABLE_REASON_SIZE];
+  char reason[CSV_REASON_SIZE];
   fill_reason(reason);
-  int status = csv_read_table(stream, city_columns, 2, visitor, context, reason);
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = visitor, .context = context};
+  int status = csv_read_table(stream, &table, reason);
   fclose(stream);
-  return (status == expected_status) && (strcmp(reason, expected_reason) == 0);
+  return status == expected_status && strcmp(reason, expected_reason) == 0;
 }
 
 /**
@@ -473,13 +584,13 @@ static int check_visitor_refusals(void) {
   struct refusal_counter counter;
   counter.call_count = 0;
   int is_refused = reads_with_visitor("city,country\nQuito,Ecuador\nLima,Peru\n", refusing_row, &counter, "the visitor refuses this row", 1);
-  int failures = unit_test_report(SUBJECT, is_refused && (counter.call_count == 1), "the visitor refuses the first row");
+  int failures = unit_test_report(SUBJECT, is_refused && counter.call_count == 1, "the visitor refuses the first row");
   counter.call_count = 0;
   int is_quiet = reads_with_visitor("city,country\nQuito,Ecuador\n", quiet_refusing_row, &counter, "line 2: the visitor refused the row", 1);
-  failures += unit_test_report(SUBJECT, is_quiet && (counter.call_count == 1), "the visitor refuses without a reason");
+  failures += unit_test_report(SUBJECT, is_quiet && counter.call_count == 1, "the visitor refuses without a reason");
   counter.call_count = 0;
   int is_second = reads_with_visitor("city,country\nQuito,Ecuador\nLima,Peru\nCusco,Peru\n", refusing_second_row, &counter, "the second row is refused", 1);
-  failures += unit_test_report(SUBJECT, is_second && (counter.call_count == 2), "the visitor refuses the second row");
+  failures += unit_test_report(SUBJECT, is_second && counter.call_count == 2, "the visitor refuses the second row");
   int is_written = reads_with_visitor("city,country\nQuito,Ecuador\n", writing_accepting_row, NULL, "", 0);
   failures += unit_test_report(SUBJECT, is_written, "a reason written by an accepting visitor does not survive");
   return failures;
@@ -498,15 +609,16 @@ static int check_context(void) {
   start_description(&collected.description);
   collected.row_count = 0;
   collected.seen_context = NULL;
-  char reason[CSV_TABLE_REASON_SIZE];
+  char reason[CSV_REASON_SIZE];
   fill_reason(reason);
   FILE *stream = unit_test_open_text("city,country\nQuito,Ecuador\nLima,Peru\n", 37);
   if (stream == NULL) {
     return failures + unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  int status = csv_read_table(stream, city_columns, 2, collect_row, &collected, reason);
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = collect_row, .context = &collected};
+  int status = csv_read_table(stream, &table, reason);
   fclose(stream);
-  int is_as_expected = (status == 0) && (collected.row_count == 2) && (collected.seen_context == &collected);
+  int is_as_expected = status == 0 && collected.row_count == 2 && collected.seen_context == &collected;
   failures += unit_test_report(SUBJECT, is_as_expected, "the context is given as it was passed");
   return failures;
 }
@@ -522,13 +634,13 @@ static int check_stream_stays_open(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  char reason[CSV_TABLE_REASON_SIZE];
+  char reason[CSV_REASON_SIZE];
   fill_reason(reason);
-  int status = csv_read_table(stream, city_columns, 2, ignore_row, NULL, reason);
+  int status = csv_read_table(stream, &city_table, reason);
   rewind(stream);
   int first_byte = fgetc(stream);
   fclose(stream);
-  int is_as_expected = (status == 0) && (first_byte == 'c');
+  int is_as_expected = status == 0 && first_byte == 'c';
   return unit_test_report(SUBJECT, is_as_expected, "the stream stays open");
 }
 
@@ -608,10 +720,11 @@ static int check_damaged_copy(const char *text, size_t length, void *context) {
   struct damaged_table_state state;
   state.expected_column_count = sizeof(city_note_columns) / sizeof(city_note_columns[0]);
   state.saw_wrong_row = 0;
-  char reason[CSV_TABLE_REASON_SIZE];
+  char reason[CSV_REASON_SIZE];
   // Fill the reason first, so a missing write is seen as a wrong reason.
   fill_reason(reason);
-  int status = csv_read_table(stream, city_note_columns, state.expected_column_count, check_row_shape, &state, reason);
+  const struct csv_table table = {.columns = city_note_columns, .column_count = state.expected_column_count, .visit_row = check_row_shape, .context = &state};
+  int status = csv_read_table(stream, &table, reason);
   fclose(stream);
   if (state.saw_wrong_row != 0) {
     return 1;
@@ -642,6 +755,8 @@ int run_read_table_unit_tests(void) {
   int failures = check_tables();
   failures += check_zero_byte();
   failures += check_refused_arguments();
+  failures += check_format();
+  failures += check_reason_without_an_end();
   failures += check_visitor_refusals();
   failures += check_context();
   failures += check_stream_stays_open();

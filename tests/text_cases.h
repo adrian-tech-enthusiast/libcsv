@@ -1,3 +1,8 @@
+/**
+ * @file text_cases.h
+ * @brief A table of CSV texts with their records, and the description of a record.
+ */
+
 #ifndef TEXT_CASES_H
 #define TEXT_CASES_H
 

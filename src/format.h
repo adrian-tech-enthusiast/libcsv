@@ -20,6 +20,11 @@
 #define CSV_BYTE_ORDER_MARK_LENGTH 3
 
 /**
+ * Why a format is refused.
+ */
+#define CSV_FORMAT_REASON "the format needs a delimiter and a quote: two different ASCII characters, and no line break"
+
+/**
  * Check a format, or take the default one.
  *
  * @param const struct csv_format *format

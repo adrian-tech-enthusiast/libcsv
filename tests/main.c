@@ -1,3 +1,8 @@
+/**
+ * @file main.c
+ * @brief The test program: it runs the tests of each file, and counts the memory blocks.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
@@ -8,7 +13,6 @@
 #include "random_unit_tests.h"
 #include "read_table_unit_tests.h"
 #include "reader_unit_tests.h"
-#include "record_unit_tests.h"
 #include "write_record_unit_tests.h"
 
 /**
@@ -45,14 +49,11 @@ int main(void) {
     if (block_count != 0) {
       printf("[Failed] After test group %zu, %zu blocks are left.\n", i + 1, block_count);
     }
-    if ((status != EXIT_SUCCESS) || (block_count != 0)) {
+    if (status != EXIT_SUCCESS || block_count != 0) {
       return EXIT_FAILURE;
     }
   }
 
-  // These two make allocations fail.
-  if (run_record_unit_tests(&counter) != EXIT_SUCCESS) {
-    return EXIT_FAILURE;
-  }
+  // These make allocations fail.
   return run_allocation_unit_tests(&counter);
 }

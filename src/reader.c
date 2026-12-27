@@ -121,23 +121,6 @@ static enum csv_parser_result parse_record(struct csv_reader *reader) {
 }
 
 /**
- * Write the reason of the parser's refusal into the reader. CSV_READER_ERROR_SIZE has
- * room for each one.
- *
- * @param struct csv_reader *reader
- *   The reader.
- */
-static void write_error(struct csv_reader *reader) {
-  const struct csv_parser *parser = &reader->parser;
-  if (parser->refusal == CSV_REFUSAL_TOO_LARGE) {
-    (void)snprintf(reader->error, sizeof(reader->error), "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
-    return;
-  }
-  const char *reason = csv_refusal_describe(parser->refusal);
-  (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", parser->refusal_line_number, reason);
-}
-
-/**
  * Read the next record into the parser.
  *
  * @param struct csv_reader *reader
@@ -154,7 +137,7 @@ static enum csv_status read_next_record(struct csv_reader *reader) {
   if (result == CSV_PARSER_END) {
     return CSV_END;
   }
-  write_error(reader);
+  csv_parser_write_reason(&reader->parser, reader->error);
   return CSV_FAILURE;
 }
 

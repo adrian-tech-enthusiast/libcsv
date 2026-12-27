@@ -13,11 +13,19 @@
 #include <stdio.h>
 
 /**
+ * The room for the reason of a refusal, with its closing zero byte. The longest reason
+ * that the library writes, with three numbers of 20 digits, takes 108 bytes. The rest is
+ * for the reasons of a program's own csv_table_visitor.
+ */
+#define CSV_REASON_SIZE 256
+
+/**
  * The two characters that give a CSV text its shape. RFC 4180, section 2, has the
  * comma (rule 4) and the double quote (rule 5) only.
  *
  * They must differ, and neither may be a CR, an LF, a zero byte or a byte
- * above 127. Every function takes NULL for a comma and a double quote.
+ * above 127. Every function that takes a format takes NULL too: a comma and a double
+ * quote.
  */
 struct csv_format {
 
@@ -75,7 +83,8 @@ struct csv_record {
   size_t line_number;
 
   /**
-   * The block that holds the text of every cell; fields points into it.
+   * The block that holds the text of every cell; fields points into it. It is the
+   * library's: a program neither frees nor changes it.
    *
    * @var char *text.
    */
@@ -118,9 +127,12 @@ struct csv_reader;
  * It follows rules 4 to 7 of RFC 4180, section 2. Rule 1 would end the line with a
  * CRLF.
  *
+ * After a write that failed, the file may end with a part of a record. So the stream
+ * takes no other one: every later call is refused, or the next record would stand right
+ * behind that part. clearerr() is the program's word that the end is repaired.
+ *
  * @param FILE *stream
- *   Where the record goes. The caller opens and closes it. When the disk is
- *   full, the error may show only in fclose().
+ *   Where the record goes. The caller opens and closes it.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param const char *const *fields
@@ -129,17 +141,24 @@ struct csv_reader;
  *   The number of cells.
  *
  * @return int
- *   0 on success. 1 when an argument or a cell is NULL, or the format is
- *   refused, with nothing written; 1 when a write fails.
+ *   0 when the stream has taken the record. Whether it is on the disk, only fflush()
+ *   or fclose() can tell. 1 when a write fails; also 1, with nothing written, when an
+ *   argument or a cell is NULL, the format is refused, or the stream has an error.
  */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count);
 
 /**
- * Create a reader over an open file.
+ * Create a reader over an open file. It begins where the stream stands, and drops a
+ * UTF-8 byte-order mark there.
+ *
+ * One reader reads the whole file. It reads in blocks, so the stream is ahead of the
+ * records that it gave. A second reader on the same stream begins behind the last
+ * block, or finds the end at once: the records between are lost, and nothing says so.
  *
  * @param FILE *stream
- *   The file, at its start. The caller opens and closes it, and doesn't read
- *   from it while the reader is in use: the reader is ahead of its records.
+ *   The file, without an error: an old one looks like a file that can't be read, once
+ *   its records are given. The caller opens and closes it, and doesn't read from it
+ *   while the reader is in use.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
@@ -182,7 +201,7 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
  * @return const char*
  *   The reason with its line, such as "line 3: it holds a zero byte", for the
  *   caller to put into a message of its own; an empty text when nothing was
- *   refused. The reader owns it.
+ *   refused; "there is no reader" for NULL. The reader owns it.
  */
 const char *csv_reader_error(const struct csv_reader *reader);
 
@@ -197,8 +216,9 @@ void csv_reader_destroy(struct csv_reader *reader);
 /**
  * Read one record from a text.
  *
- * The rules are those of csv_read_record(), and the text holds one record: any
- * text after it is refused. An empty text is an empty line.
+ * The rules are those of csv_read_record(), and a byte-order mark at the start is
+ * dropped too. The text holds one record: any text after it is refused. An empty text
+ * is an empty line.
  *
  * @param const char *text
  *   The text. It needs no zero byte at its end.
@@ -206,12 +226,15 @@ void csv_reader_destroy(struct csv_reader *reader);
  *   The length of the text.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Receives the reason of a refusal, in the words of csv_reader_error(); the empty
+ *   text on success.
  *
  * @return struct csv_record*
  *   The record, which csv_record_destroy() frees; NULL when an argument or the
- *   text is refused, or there is no memory left.
+ *   text is refused, or there is no memory left. A reason of NULL is refused too.
  */
-struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format);
+struct csv_record *csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]);
 
 /**
  * Free a record that csv_parse_record() gave.
@@ -223,68 +246,92 @@ struct csv_record *csv_parse_record(const char *text, size_t length, const struc
 void csv_record_destroy(struct csv_record *record);
 
 /**
- * The room for the reason that csv_read_table() writes, with its closing
- * NUL. The longest reason it writes itself, with three numbers of 20
- * digits, is 107 bytes, and the reason of the reader fits in its 128
- * bytes; 256 also leaves room for a visitor's own reason.
- */
-#define CSV_TABLE_REASON_SIZE 256
-
-/**
  * Handle one row of a table whose header is known.
  *
- * The row has exactly as many cells as the header, so the visitor can
- * use them without a check. The row is valid only while the visitor
- * runs: the reader uses its memory again for the next row, so copy
- * what is to be kept.
+ * The row has exactly as many cells as the header, so the function can use them without
+ * a check. The row is valid only while the function runs: the reader uses its memory
+ * again for the next row, so copy what is to be kept.
  *
  * @param const struct csv_record *row
  *   The row.
  * @param void *context
- *   The context csv_read_table() was given, unchanged; it may be NULL.
+ *   The context of the table, unchanged; it may be NULL.
  * @param char *reason
- *   Room of CSV_TABLE_REASON_SIZE bytes for the reason, when the row is
- *   refused. It is cleared before each row.
+ *   Room of CSV_REASON_SIZE bytes for the reason, when the row is refused. It is empty
+ *   before each row, and its last byte becomes 0 after the call.
  *
  * @return int
- *   0 to accept the row; 1 to refuse it. When a refusal returns 1,
- *   csv_read_table() keeps what was written here, or writes its own
- *   reason when nothing was written.
+ *   0 to accept the row; 1 to refuse it. Then csv_read_table() keeps what was written
+ *   into the reason, or writes its own when nothing was.
  */
 typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char *reason);
 
 /**
- * Read a table whose first record is a header with known names, row by
- * row, and give each row to a visitor.
+ * A table whose header is known, and what happens with its rows. A field that is left
+ * out is NULL or 0.
+ */
+struct csv_table {
+
+  /**
+   * The names of the header in their order, column_count of them. NULL is refused, for
+   * the list and for a name.
+   *
+   * @var const char *const *columns.
+   */
+  const char *const *columns;
+
+  /**
+   * The number of names, and of cells in each row. 0 is refused.
+   *
+   * @var size_t column_count.
+   */
+  size_t column_count;
+
+  /**
+   * Handles each row after the header. NULL is refused.
+   *
+   * @var csv_table_visitor visit_row.
+   */
+  csv_table_visitor visit_row;
+
+  /**
+   * Handed to visit_row as it is. It may be left out.
+   *
+   * @var void *context.
+   */
+  void *context;
+
+  /**
+   * The delimiter and the quote. It may be left out: a comma and a double quote.
+   *
+   * @var const struct csv_format *format.
+   */
+  const struct csv_format *format;
+};
+
+/**
+ * Read a table whose first record is a header with known names, and give each row to
+ * the table's visit_row.
  *
- * The format is a comma and a double quote, and there is no limit on
- * the size of a record: csv_reader_create() with NULL and SIZE_MAX.
- * The header must hold the given names in the given order, and nothing
- * else. Each row must have exactly column_count cells. Reading stops
- * at the first refusal, and nothing is printed.
+ * The header must hold the names of the table in their order, and nothing else. Each
+ * row must have exactly column_count cells, so an empty line is refused. There is no
+ * limit on the size of a record. Reading stops at the first refusal, and nothing is
+ * printed.
  *
  * @param FILE *stream
- *   The file, at its start. The caller opens and closes it, and
- *   doesn't read from it while the table is being read: the reader is
- *   ahead of its records.
- * @param const char *const *columns
- *   The names of the header, column_count of them, none of them NULL.
- * @param size_t column_count
- *   The number of names; at least 1.
- * @param csv_table_visitor visitor
- *   The function to handle each row after the header.
- * @param void *context
- *   Passed to the visitor unchanged; it may be NULL.
- * @param char *reason
- *   Room of CSV_TABLE_REASON_SIZE bytes for the reason of a refusal:
- *   the reader's own reason, a header or row that is wrong, or what
- *   the visitor wrote. It holds the empty text on success.
+ *   The file, as for csv_reader_create(). The caller opens and closes it, and doesn't
+ *   read from it while the table is being read.
+ * @param const struct csv_table *table
+ *   The table.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Receives the reason of a refusal: the reader's own, a header or a row that is wrong,
+ *   or what visit_row wrote. It holds the empty text on success.
  *
  * @return int
- *   0 on success, including a header with no rows. 1 when an argument
- *   is refused, the header or a row is wrong, the reader refuses, or
- *   the visitor refuses; the reason is written when reason is not NULL.
+ *   0 on success, including a header with no rows. 1 when an argument is refused, the
+ *   header or a row is wrong, or the reader or visit_row refuses. A reason of NULL is
+ *   refused too.
  */
-int csv_read_table(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, void *context, char *reason);
+int csv_read_table(FILE *stream, const struct csv_table *table, char reason[CSV_REASON_SIZE]);
 
 #endif // CSV_H

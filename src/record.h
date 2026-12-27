@@ -45,11 +45,18 @@ struct csv_record_builder {
   size_t cell_start;
 
   /**
-   * The number of cells the fields and the lengths have room for.
+   * The number of cells the fields have room for.
    *
    * @var size_t field_capacity.
    */
   size_t field_capacity;
+
+  /**
+   * The number of cells the lengths have room for.
+   *
+   * @var size_t length_capacity.
+   */
+  size_t length_capacity;
 };
 
 /**

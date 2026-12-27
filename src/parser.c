@@ -59,12 +59,20 @@ static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KI
   },
 };
 
+/**
+ * The states in which a text may end: all of them but one. A quoted cell needs its
+ * closing quote.
+ */
+static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_CELL_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
+
 /** {@inheritdoc} */
 const struct state_machine csv_machine = {
   .table = &transitions,
   .state_count = CSV_STATE_COUNT,
   .event_count = CSV_KIND_COUNT,
   .last_action = CSV_ACTION_SKIP,
+  .end_states = end_states,
+  .end_count = (int)(sizeof(end_states) / sizeof(end_states[0])),
 };
 
 /**
@@ -317,11 +325,23 @@ const char *csv_refusal_describe(enum csv_refusal refusal) {
       return "the record is too large";
     case CSV_REFUSAL_NO_MEMORY:
       return "there is no memory left for the record";
+    case CSV_REFUSAL_SECOND_RECORD:
+      return "there is text after the record";
     case CSV_REFUSAL_READ_ERROR:
       return "the file can't be read";
     default:
       return "it is refused";
   }
+}
+
+/** {@inheritdoc} */
+void csv_parser_write_reason(const struct csv_parser *parser, char reason[CSV_REASON_SIZE]) {
+  if (parser->refusal == CSV_REFUSAL_TOO_LARGE) {
+    (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: the record that starts here is larger than %zu bytes", parser->refusal_line_number, parser->max_record_size);
+    return;
+  }
+  const char *description = csv_refusal_describe(parser->refusal);
+  (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: %s", parser->refusal_line_number, description);
 }
 
 /** {@inheritdoc} */

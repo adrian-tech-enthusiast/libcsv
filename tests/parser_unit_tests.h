@@ -1,3 +1,8 @@
+/**
+ * @file parser_unit_tests.h
+ * @brief The function that runs the tests of the parser.
+ */
+
 #ifndef PARSER_UNIT_TESTS_H
 #define PARSER_UNIT_TESTS_H
 
