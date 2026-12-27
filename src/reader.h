@@ -8,8 +8,8 @@
 #include "parser.h"
 
 /**
- * The room for the reason of a refusal: the longest one, with two numbers of 20
- * digits, takes 96 bytes.
+ * The room for the reason of a refusal with its zero byte. The longest one is that of a
+ * record that is too large: with two numbers of 20 digits, it takes 97 bytes.
  */
 #define CSV_READER_ERROR_SIZE 128
 

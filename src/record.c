@@ -1,3 +1,7 @@
+/**
+ * @file record.c
+ * @brief The memory of a record: three blocks that grow with it.
+ */
 #include <stdint.h>
 #include <allocator.h>
 #include "record.h"
@@ -22,7 +26,7 @@
  *   Twice the capacity; 0, which no block can have, when a size_t can't say it.
  */
 static size_t double_capacity(size_t capacity) {
-  if (capacity > (SIZE_MAX / 2)) {
+  if (capacity > SIZE_MAX / 2) {
     return 0;
   }
   return capacity * 2;
@@ -82,6 +86,50 @@ static int grow_fields(struct csv_record_builder *builder) {
   return 0;
 }
 
+/**
+ * Make sure that one more cell has room.
+ *
+ * @param struct csv_record_builder *builder
+ *   The builder.
+ *
+ * @return int
+ *   0 on success; 1 when there is no memory left.
+ */
+static int make_room_for_cell(struct csv_record_builder *builder) {
+  if (builder->record.field_count < builder->field_capacity) {
+    return 0;
+  }
+  return grow_fields(builder);
+}
+
+/**
+ * Make sure that one more byte of text has room.
+ *
+ * @param struct csv_record_builder *builder
+ *   The builder.
+ *
+ * @return int
+ *   0 on success; 1 when there is no memory left.
+ */
+static int make_room_for_byte(struct csv_record_builder *builder) {
+  if (builder->text_length < builder->text_capacity) {
+    return 0;
+  }
+  return grow_text(builder);
+}
+
+/**
+ * Free the three blocks of a record, but not the record.
+ *
+ * @param const struct csv_record *record
+ *   The record.
+ */
+static void free_blocks(const struct csv_record *record) {
+  allocator_free(record->fields);
+  allocator_free(record->lengths);
+  allocator_free(record->text);
+}
+
 /** {@inheritdoc} */
 void csv_record_builder_init(struct csv_record_builder *builder) {
   builder->record.fields = NULL;
@@ -102,11 +150,8 @@ void csv_record_builder_start(struct csv_record_builder *builder, size_t line_nu
 
 /** {@inheritdoc} */
 int csv_record_builder_add_byte(struct csv_record_builder *builder, char byte) {
-  if (builder->text_length == builder->text_capacity) {
-    int growth_status = grow_text(builder);
-    if (growth_status != 0) {
-      return 1;
-    }
+  if (make_room_for_byte(builder) != 0) {
+    return 1;
   }
   builder->record.text[builder->text_length] = byte;
   builder->text_length++;
@@ -115,19 +160,15 @@ int csv_record_builder_add_byte(struct csv_record_builder *builder, char byte) {
 
 /** {@inheritdoc} */
 int csv_record_builder_end_cell(struct csv_record_builder *builder) {
-  size_t field_index = builder->record.field_count;
-  if (field_index == builder->field_capacity) {
-    int growth_status = grow_fields(builder);
-    if (growth_status != 0) {
-      return 1;
-    }
+  if (make_room_for_cell(builder) != 0) {
+    return 1;
   }
   // The zero byte isn't part of the cell's length.
   size_t length = builder->text_length - builder->cell_start;
   if (csv_record_builder_add_byte(builder, '\0') != 0) {
     return 1;
   }
-  builder->record.lengths[field_index] = length;
+  builder->record.lengths[builder->record.field_count] = length;
   builder->record.field_count++;
   builder->cell_start = builder->text_length;
   return 0;
@@ -146,9 +187,7 @@ void csv_record_builder_finish(struct csv_record_builder *builder) {
 
 /** {@inheritdoc} */
 void csv_record_builder_clear(struct csv_record_builder *builder) {
-  allocator_free(builder->record.fields);
-  allocator_free(builder->record.lengths);
-  allocator_free(builder->record.text);
+  free_blocks(&builder->record);
   csv_record_builder_init(builder);
 }
 
@@ -157,8 +196,6 @@ void csv_record_destroy(struct csv_record *record) {
   if (record == NULL) {
     return;
   }
-  allocator_free(record->fields);
-  allocator_free(record->lengths);
-  allocator_free(record->text);
+  free_blocks(record);
   allocator_free(record);
 }

@@ -1,3 +1,7 @@
+/**
+ * @file parser.c
+ * @brief The rules of CSV as a table, and the steps that a byte goes through.
+ */
 #include "parser.h"
 
 /**
@@ -91,6 +95,61 @@ static enum csv_byte_kind find_kind(char byte, const struct csv_format *format) 
 }
 
 /**
+ * Give what the parser does with a byte in its state.
+ *
+ * @param const struct csv_parser *parser
+ *   The parser.
+ * @param char byte
+ *   The byte.
+ *
+ * @return const struct state_machine_transition*
+ *   The action and the next state; NULL when the byte can't stand here.
+ */
+static const struct state_machine_transition *find_transition(const struct csv_parser *parser, char byte) {
+  enum csv_byte_kind kind = find_kind(byte, &parser->format);
+  return state_machine_find(parser->machine, (int)parser->state, (int)kind);
+}
+
+/**
+ * Refuse a byte that can't stand here.
+ *
+ * @param struct csv_parser *parser
+ *   The parser, in the state that has no transition for the byte.
+ *
+ * @return enum csv_parser_result
+ *   CSV_PARSER_REFUSED.
+ */
+static enum csv_parser_result refuse_byte(struct csv_parser *parser) {
+  if (parser->state == CSV_STATE_LINE_END) {
+    return csv_parser_refuse(parser, CSV_REFUSAL_LONE_CR, parser->line_number);
+  }
+  return csv_parser_refuse(parser, CSV_REFUSAL_TEXT_AFTER_QUOTE, parser->line_number);
+}
+
+/**
+ * Count a byte for the size of its record.
+ *
+ * @param struct csv_parser *parser
+ *   The parser.
+ * @param enum csv_parser_state next_state
+ *   The state that the byte leads to.
+ *
+ * @return int
+ *   0 on success; 1 when the record has as many bytes as it may take already.
+ */
+static int count_byte(struct csv_parser *parser, enum csv_parser_state next_state) {
+  // The line break after a record isn't a part of it.
+  if (next_state == CSV_STATE_LINE_END || next_state == CSV_STATE_RECORD_START) {
+    return 0;
+  }
+  if (parser->record_size == parser->max_record_size) {
+    return 1;
+  }
+  parser->record_size++;
+  return 0;
+}
+
+/**
  * Do what a step says with its byte.
  *
  * @param struct csv_parser *parser
@@ -113,7 +172,28 @@ static int apply_action(struct csv_parser *parser, enum csv_byte_action action, 
   if (action == CSV_ACTION_OPEN_QUOTE) {
     parser->quote_line_number = parser->line_number;
   }
+  // CSV_ACTION_SKIP: the byte only leads to the next state.
   return 0;
+}
+
+/**
+ * Go to the next state, and tell whether the record is complete there.
+ *
+ * @param struct csv_parser *parser
+ *   The parser.
+ * @param enum csv_parser_state next_state
+ *   The next state.
+ *
+ * @return enum csv_parser_result
+ *   CSV_PARSER_RECORD at the start of the next record; otherwise CSV_PARSER_MORE.
+ */
+static enum csv_parser_result enter_state(struct csv_parser *parser, enum csv_parser_state next_state) {
+  parser->state = next_state;
+  if (next_state != CSV_STATE_RECORD_START) {
+    return CSV_PARSER_MORE;
+  }
+  csv_record_builder_finish(&parser->builder);
+  return CSV_PARSER_RECORD;
 }
 
 /**
@@ -131,35 +211,38 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
   if (byte == '\0') {
     return csv_parser_refuse(parser, CSV_REFUSAL_ZERO_BYTE, parser->line_number);
   }
-  enum csv_byte_kind kind = find_kind(byte, &parser->format);
-  const struct state_machine_transition *transition = state_machine_find(parser->machine, (int)parser->state, (int)kind);
+  const struct state_machine_transition *transition = find_transition(parser, byte);
   if (transition == NULL) {
-    enum csv_refusal refusal = (parser->state == CSV_STATE_LINE_END) ? CSV_REFUSAL_LONE_CR : CSV_REFUSAL_TEXT_AFTER_QUOTE;
-    return csv_parser_refuse(parser, refusal, parser->line_number);
+    return refuse_byte(parser);
   }
-
-  // The line break after a record isn't a part of it.
   enum csv_parser_state next_state = (enum csv_parser_state)transition->next_state;
-  int is_line_break = (next_state == CSV_STATE_LINE_END) || (next_state == CSV_STATE_RECORD_START);
-  if (is_line_break == 0) {
-    if (parser->record_size == parser->max_record_size) {
-      return csv_parser_refuse(parser, CSV_REFUSAL_TOO_LARGE, parser->builder.record.line_number);
-    }
-    parser->record_size++;
+  if (count_byte(parser, next_state) != 0) {
+    return csv_parser_refuse(parser, CSV_REFUSAL_TOO_LARGE, parser->builder.record.line_number);
   }
-
   if (apply_action(parser, (enum csv_byte_action)transition->action, byte) != 0) {
     return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
   if (byte == '\n') {
     parser->line_number++;
   }
-  parser->state = next_state;
-  if (next_state == CSV_STATE_RECORD_START) {
-    csv_record_builder_finish(&parser->builder);
-    return CSV_PARSER_RECORD;
+  return enter_state(parser, next_state);
+}
+
+/**
+ * End the last cell of a text.
+ *
+ * @param struct csv_parser *parser
+ *   The parser, inside a record.
+ *
+ * @return int
+ *   0 on success; 1 when there is no memory left.
+ */
+static int end_last_cell(struct csv_parser *parser) {
+  // A CR has ended it already.
+  if (parser->state == CSV_STATE_LINE_END) {
+    return 0;
   }
-  return CSV_PARSER_MORE;
+  return csv_record_builder_end_cell(&parser->builder);
 }
 
 /** {@inheritdoc} */
@@ -186,7 +269,7 @@ void csv_parser_start_record(struct csv_parser *parser) {
 enum csv_parser_result csv_parser_take(struct csv_parser *parser, const char *bytes, size_t length, size_t *used_length) {
   enum csv_parser_result result = CSV_PARSER_MORE;
   size_t position = 0;
-  while ((position < length) && (result == CSV_PARSER_MORE)) {
+  while (position < length && result == CSV_PARSER_MORE) {
     result = take_byte(parser, bytes[position]);
     position++;
   }
@@ -202,13 +285,9 @@ enum csv_parser_result csv_parser_finish(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_QUOTED) {
     return csv_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
   }
-  // The last record needs no line break (RFC 4180, section 2, rule 2). After a CR,
-  // its last cell has ended already.
-  if (parser->state != CSV_STATE_LINE_END) {
-    int cell_status = csv_record_builder_end_cell(&parser->builder);
-    if (cell_status != 0) {
-      return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
-    }
+  // The last record needs no line break (RFC 4180, section 2, rule 2).
+  if (end_last_cell(parser) != 0) {
+    return csv_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
   csv_record_builder_finish(&parser->builder);
   return CSV_PARSER_RECORD;

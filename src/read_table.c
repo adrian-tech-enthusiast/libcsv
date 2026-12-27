@@ -1,3 +1,7 @@
+/**
+ * @file read_table.c
+ * @brief Read a table whose header is known, and give its rows to a visitor.
+ */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5,89 +9,152 @@
 #include "../include/csv.h"
 
 /**
- * Write an argument refusal into the reason, when there is a buffer
- * for it, and refuse.
+ * The reading of one table: what the caller of csv_read_table() gave, and the reader.
+ */
+struct table_reading {
+
+  /**
+   * The names of the header.
+   *
+   * @var const char *const *columns.
+   */
+  const char *const *columns;
+
+  /**
+   * The number of names, and of cells in each row.
+   *
+   * @var size_t column_count.
+   */
+  size_t column_count;
+
+  /**
+   * The function to handle each row.
+   *
+   * @var csv_table_visitor visitor.
+   */
+  csv_table_visitor visitor;
+
+  /**
+   * What the visitor gets with each row.
+   *
+   * @var void *context.
+   */
+  void *context;
+
+  /**
+   * Room of CSV_TABLE_REASON_SIZE bytes for the reason of a refusal.
+   *
+   * @var char *reason.
+   */
+  char *reason;
+
+  /**
+   * The reader of the file.
+   *
+   * @var struct csv_reader *reader.
+   */
+  struct csv_reader *reader;
+};
+
+/**
+ * Tell whether each column has a name.
  *
- * @param char *reason
- *   The reason buffer, or NULL.
- * @param const char *message
- *   The reason to write.
+ * @param const char *const *columns
+ *   The names, column_count of them.
+ * @param size_t column_count
+ *   The number of names.
  *
  * @return int
- *   1 always.
+ *   1 when none of them is NULL; otherwise 0.
  */
-static int refuse_argument(char *reason, const char *message) {
-  if (reason != NULL) {
-    (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "%s", message);
+static int columns_are_named(const char *const *columns, size_t column_count) {
+  for (size_t i = 0; i < column_count; i++) {
+    if (columns[i] == NULL) {
+      return 0;
+    }
   }
   return 1;
 }
 
 /**
- * Check the arguments of csv_read_table() before anything is read.
+ * Look for an argument that csv_read_table() can't work with.
  *
  * @param FILE *stream
- *   The stream.
- * @param const char *const *columns
- *   The names of the header.
- * @param size_t column_count
- *   The number of names.
- * @param csv_table_visitor visitor
- *   The visitor.
- * @param char *reason
- *   The reason buffer, or NULL.
+ *   The file.
+ * @param const struct table_reading *reading
+ *   The other arguments.
  *
- * @return int
- *   0 when every argument is usable; 1 when one is refused, with the
- *   reason written when there is a buffer.
+ * @return const char*
+ *   What is wrong with the first one; NULL when all are fine.
  */
-static int validate_arguments(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, char *reason) {
+static const char *find_wrong_argument(FILE *stream, const struct table_reading *reading) {
   if (stream == NULL) {
-    return refuse_argument(reason, "the stream is NULL");
+    return "the stream is NULL";
   }
-  if (columns == NULL) {
-    return refuse_argument(reason, "the list of columns is NULL");
+  if (reading->columns == NULL) {
+    return "the list of columns is NULL";
   }
-  if (column_count == 0) {
-    return refuse_argument(reason, "the table has no columns");
+  if (reading->column_count == 0) {
+    return "the table has no columns";
   }
-  if (visitor == NULL) {
-    return refuse_argument(reason, "the visitor is NULL");
+  if (reading->visitor == NULL) {
+    return "the visitor is NULL";
   }
-  if (reason == NULL) {
-    return 1;
+  if (!columns_are_named(reading->columns, reading->column_count)) {
+    return "a column name is NULL";
   }
-  for (size_t i = 0; i < column_count; i++) {
-    if (columns[i] == NULL) {
-      return refuse_argument(reason, "a column name is NULL");
-    }
-  }
-  return 0;
+  return NULL;
 }
 
 /**
- * Tell whether the header holds the given names in the given order.
+ * Refuse the table with a finished reason.
  *
- * @param const struct csv_record *record
- *   The header.
- * @param const char *const *columns
- *   The names expected, column_count of them.
- * @param size_t column_count
- *   The number of names.
- * @param char *reason
- *   Receives the reason when the header is wrong.
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason.
+ * @param const char *reason
+ *   The reason.
  *
  * @return int
- *   0 when the header is as expected; 1 when it is not.
+ *   1 always.
  */
-static int check_header(const struct csv_record *record, const char *const *columns, size_t column_count, char *reason) {
-  if (record->field_count != column_count) {
-    (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "line %zu: the header has %zu cells, and %zu are expected", record->line_number, record->field_count, column_count);
+static int refuse_table(const struct table_reading *reading, const char *reason) {
+  (void)snprintf(reading->reason, CSV_TABLE_REASON_SIZE, "%s", reason);
+  return 1;
+}
+
+/**
+ * Refuse the table with the reason that its reader gives.
+ *
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason.
+ *
+ * @return int
+ *   1 always.
+ */
+static int refuse_as_reader(const struct table_reading *reading) {
+  const char *reason = csv_reader_error(reading->reader);
+  return refuse_table(reading, reason);
+}
+
+/**
+ * Check that the header holds the expected names in their order.
+ *
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason when the header is wrong.
+ * @param const struct csv_record *header
+ *   The header.
+ *
+ * @return int
+ *   0 when the header is as expected; otherwise 1.
+ */
+static int check_header(const struct table_reading *reading, const struct csv_record *header) {
+  if (header->field_count != reading->column_count) {
+    (void)snprintf(reading->reason, CSV_TABLE_REASON_SIZE, "line %zu: the header has %zu cells, and %zu are expected", header->line_number, header->field_count, reading->column_count);
     return 1;
   }
-  for (size_t i = 0; i < column_count; i++) {
-    if (strcmp(record->fields[i], columns[i]) != 0) {
-      (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "line %zu: the header cell %zu is not the expected name", record->line_number, i + 1);
+  for (size_t i = 0; i < reading->column_count; i++) {
+    if (strcmp(header->fields[i], reading->columns[i]) != 0) {
+      (void)snprintf(reading->reason, CSV_TABLE_REASON_SIZE, "line %zu: the header cell %zu is not the expected name", header->line_number, i + 1);
       return 1;
     }
   }
@@ -95,132 +162,127 @@ static int check_header(const struct csv_record *record, const char *const *colu
 }
 
 /**
- * Tell whether a row has exactly as many cells as the header.
+ * Check that a row has as many cells as the header.
  *
- * @param const struct csv_record *record
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason when the row is wrong.
+ * @param const struct csv_record *row
  *   The row.
- * @param size_t column_count
- *   The number of cells in the header.
- * @param char *reason
- *   Receives the reason when the row is wrong.
  *
  * @return int
- *   0 when the row has that many cells; 1 when it does not.
+ *   0 when the row has that many cells; otherwise 1.
  */
-static int check_row_count(const struct csv_record *record, size_t column_count, char *reason) {
-  if (record->field_count != column_count) {
-    (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "line %zu: it has %zu cells, and the header has %zu", record->line_number, record->field_count, column_count);
+static int check_row(const struct table_reading *reading, const struct csv_record *row) {
+  if (row->field_count != reading->column_count) {
+    (void)snprintf(reading->reason, CSV_TABLE_REASON_SIZE, "line %zu: it has %zu cells, and the header has %zu", row->line_number, row->field_count, reading->column_count);
     return 1;
   }
   return 0;
 }
 
 /**
- * Copy the reader's reason, unchanged, into the reason buffer.
+ * Give a row to the visitor.
  *
- * @param struct csv_reader *reader
- *   The reader.
- * @param char *reason
- *   Receives the reason. CSV_TABLE_REASON_SIZE is more than the
- *   reader's own buffer, so nothing is cut off.
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason when the visitor refuses the row.
+ * @param const struct csv_record *row
+ *   The row, already checked.
+ *
+ * @return int
+ *   0 when the visitor accepts the row; otherwise 1.
  */
-static void copy_reader_error(struct csv_reader *reader, char *reason) {
-  const char *error = csv_reader_error(reader);
-  (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "%s", error);
+static int visit_row(const struct table_reading *reading, const struct csv_record *row) {
+  // What an earlier row left there isn't the reason of this one.
+  reading->reason[0] = '\0';
+  int visitor_status = reading->visitor(row, reading->context, reading->reason);
+  if (visitor_status == 0) {
+    return 0;
+  }
+  if (reading->reason[0] == '\0') {
+    (void)snprintf(reading->reason, CSV_TABLE_REASON_SIZE, "line %zu: the visitor refused the row", row->line_number);
+  }
+  return 1;
 }
 
 /**
- * Read and check the header, the first record of the file.
+ * Read the header, the first record of the file.
  *
- * @param struct csv_reader *reader
- *   The reader.
- * @param const char *const *columns
- *   The names expected, column_count of them.
- * @param size_t column_count
- *   The number of names.
- * @param char *reason
- *   Receives the reason when there is no header, or it is wrong.
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason when there is no header, or a wrong one.
  *
  * @return int
- *   0 when the header is as expected; 1 when it is not.
+ *   0 when the header is as expected; otherwise 1.
  */
-static int read_header(struct csv_reader *reader, const char *const *columns, size_t column_count, char *reason) {
-  const struct csv_record *record = NULL;
-  enum csv_status status = csv_read_record(reader, &record);
+static int read_header(const struct table_reading *reading) {
+  const struct csv_record *header = NULL;
+  enum csv_status status = csv_read_record(reading->reader, &header);
   if (status == CSV_END) {
-    (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "line 1: the file has no header");
-    return 1;
+    return refuse_table(reading, "line 1: the file has no header");
   }
   if (status == CSV_FAILURE) {
-    copy_reader_error(reader, reason);
-    return 1;
+    return refuse_as_reader(reading);
   }
-  return check_header(record, columns, column_count, reason);
+  return check_header(reading, header);
 }
 
 /**
  * Read each row after the header, and give it to the visitor.
  *
- * @param struct csv_reader *reader
- *   The reader.
- * @param size_t column_count
- *   The number of cells in the header.
- * @param csv_table_visitor visitor
- *   The function to handle each row.
- * @param void *context
- *   Passed to the visitor unchanged.
- * @param char *reason
- *   Receives the reason of a refusal; holds the empty text on success.
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason of a refusal, or the empty text.
  *
  * @return int
- *   0 when the file ends after rows of the right shape; 1 when a row
- *   is wrong, the reader refuses, or the visitor refuses.
+ *   0 when the file ends after rows of the right shape; 1 when a row is wrong, or the
+ *   reader or the visitor refuses.
  */
-static int read_rows(struct csv_reader *reader, size_t column_count, csv_table_visitor visitor, void *context, char *reason) {
-  for (;;) {
-    const struct csv_record *record = NULL;
-    enum csv_status status = csv_read_record(reader, &record);
-    if (status == CSV_END) {
-      reason[0] = '\0';
-      return 0;
-    }
-    if (status == CSV_FAILURE) {
-      copy_reader_error(reader, reason);
+static int read_rows(const struct table_reading *reading) {
+  const struct csv_record *row = NULL;
+  enum csv_status status = csv_read_record(reading->reader, &row);
+  while (status == CSV_RECORD) {
+    if (check_row(reading, row) != 0 || visit_row(reading, row) != 0) {
       return 1;
     }
-    // The row's shape is checked before the visitor sees it.
-    if (check_row_count(record, column_count, reason) != 0) {
-      return 1;
-    }
-    // A stale reason from an earlier row is not the visitor's.
-    reason[0] = '\0';
-    int visitor_status = visitor(record, context, reason);
-    if (visitor_status != 0) {
-      if (reason[0] == '\0') {
-        (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "line %zu: the visitor refused the row", record->line_number);
-      }
-      return 1;
-    }
+    status = csv_read_record(reading->reader, &row);
   }
+  if (status == CSV_FAILURE) {
+    return refuse_as_reader(reading);
+  }
+  reading->reason[0] = '\0';
+  return 0;
+}
+
+/**
+ * Read the header and the rows.
+ *
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason of a refusal, or the empty text.
+ *
+ * @return int
+ *   0 on success; 1 when the table is refused.
+ */
+static int read_records(const struct table_reading *reading) {
+  if (read_header(reading) != 0) {
+    return 1;
+  }
+  return read_rows(reading);
 }
 
 /** {@inheritdoc} */
 int csv_read_table(FILE *stream, const char *const *columns, size_t column_count, csv_table_visitor visitor, void *context, char *reason) {
-  // The arguments are checked before anything is read.
-  if (validate_arguments(stream, columns, column_count, visitor, reason) != 0) {
+  if (reason == NULL) {
     return 1;
+  }
+  struct table_reading reading = {.columns = columns, .column_count = column_count, .visitor = visitor, .context = context, .reason = reason};
+  const char *wrong_argument = find_wrong_argument(stream, &reading);
+  if (wrong_argument != NULL) {
+    return refuse_table(&reading, wrong_argument);
   }
   // NULL is a comma and a double quote, and SIZE_MAX is no limit.
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  if (reader == NULL) {
-    (void)snprintf(reason, CSV_TABLE_REASON_SIZE, "there is no memory left");
-    return 1;
+  reading.reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  if (reading.reader == NULL) {
+    return refuse_table(&reading, "there is no memory left");
   }
-  if (read_header(reader, columns, column_count, reason) != 0) {
-    csv_reader_destroy(reader);
-    return 1;
-  }
-  int rows_status = read_rows(reader, column_count, visitor, context, reason);
-  csv_reader_destroy(reader);
-  return rows_status;
+  int status = read_records(&reading);
+  csv_reader_destroy(reading.reader);
+  return status;
 }
