@@ -67,12 +67,12 @@ this library, so your program needs nothing more for it.
 
 The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After liballocator, these commands
-install version 2.0.0:
+install version 3.0.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.0.0
+   VERSION=v3.0.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so -o /usr/local/lib/libcsv.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libcsv/$VERSION/include/csv.h -o /usr/local/include/csv.h
    ```
