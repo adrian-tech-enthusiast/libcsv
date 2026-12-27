@@ -343,7 +343,7 @@ static int is_change_right(size_t number) {
   struct state_machine_transition entries[CSV_STATE_COUNT * CSV_KIND_COUNT];
   const struct state_machine_room room = {.entries = entries, .entry_count = sizeof(entries) / sizeof(entries[0])};
   struct state_machine_change change;
-  if (state_machine_make_change(&csv_machine, number, &room, &change) != 0) {
+  if (state_machine_make_change(&csv_internal_machine, number, &room, &change) != 0) {
     printf("Change %zu can't be made.\n", number);
     return 0;
   }
@@ -362,14 +362,14 @@ static int is_change_right(size_t number) {
  *   The number of checks that failed.
  */
 static int check_changed_tables(void) {
-  int is_right = are_texts_right(&csv_machine);
-  int failures = unit_test_report("csv_machine", is_right, "every text, with the table as it is");
-  size_t change_count = state_machine_count_changes(&csv_machine);
+  int is_right = are_texts_right(&csv_internal_machine);
+  int failures = unit_test_report("csv_internal_machine", is_right, "every text, with the table as it is");
+  size_t change_count = state_machine_count_changes(&csv_internal_machine);
   size_t right_count = 0;
   for (size_t i = 0; i < change_count; i++) {
     right_count += (size_t)is_change_right(i);
   }
-  return failures + unit_test_report("csv_machine", change_count > 0 && right_count == change_count, "the texts notice each change of an entry that a caller can see");
+  return failures + unit_test_report("csv_internal_machine", change_count > 0 && right_count == change_count, "the texts notice each change of an entry that a caller can see");
 }
 
 /**

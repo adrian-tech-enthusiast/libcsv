@@ -186,7 +186,7 @@ static int end_last_cell(struct csv_parser *parser) {
 
 /** {@inheritdoc} */
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
-  parser->machine = &csv_machine;
+  parser->machine = &csv_internal_machine;
   parser->format = *format;
   parser->max_record_size = max_record_size;
   parser->line_number = 1;

@@ -47,7 +47,7 @@ enum csv_parser_result {
 struct csv_parser {
 
   /**
-   * The rules: csv_machine, but for a test that changes one of them.
+   * The rules: csv_internal_machine, but for a test that changes one of them.
    *
    * @var const struct state_machine *machine.
    */

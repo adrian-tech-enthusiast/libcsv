@@ -58,11 +58,11 @@ static const struct reason_case reason_cases[] = {
  */
 static int check_machine(void) {
   unsigned char marks[CSV_STATE_COUNT];
-  struct state_machine_finding finding = state_machine_check(&csv_machine, marks, sizeof(marks));
+  struct state_machine_finding finding = state_machine_check(&csv_internal_machine, marks, sizeof(marks));
   if (finding.problem != STATE_MACHINE_NO_PROBLEM) {
     printf("Problem %d in state %d, with the kind %d.\n", (int)finding.problem, finding.state, finding.event);
   }
-  return unit_test_report("csv_machine", (finding.problem == STATE_MACHINE_NO_PROBLEM), "the table has no problem");
+  return unit_test_report("csv_internal_machine", (finding.problem == STATE_MACHINE_NO_PROBLEM), "the table has no problem");
 }
 
 /**
@@ -75,8 +75,8 @@ static int check_machine(void) {
  *   1 when it does; otherwise 0.
  */
 static int is_end_state(int state) {
-  for (int i = 0; i < csv_machine.end_count; i++) {
-    if (csv_machine.end_states[i] == state) {
+  for (int i = 0; i < csv_internal_machine.end_count; i++) {
+    if (csv_internal_machine.end_states[i] == state) {
       return 1;
     }
   }

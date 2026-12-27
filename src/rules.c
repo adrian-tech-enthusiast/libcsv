@@ -69,7 +69,7 @@ static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KI
 static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_CELL_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
 
 /** {@inheritdoc} */
-const struct state_machine csv_machine = {
+const struct state_machine csv_internal_machine = {
   .table = &transitions,
   .state_count = CSV_STATE_COUNT,
   .event_count = CSV_KIND_COUNT,

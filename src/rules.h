@@ -116,6 +116,6 @@ enum csv_byte_action {
  * The parser's rules as a state machine: its events are the kinds of a byte, and its
  * actions are what the parser does with one.
  */
-extern const struct state_machine csv_machine;
+extern const struct state_machine csv_internal_machine;
 
 #endif // RULES_H
