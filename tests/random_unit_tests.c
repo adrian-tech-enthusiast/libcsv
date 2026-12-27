@@ -148,13 +148,40 @@ struct answer_counts {
 };
 
 /**
+ * A format of the random records.
+ */
+struct random_format {
+
+  /**
+   * The format.
+   *
+   * @var struct csv_format format.
+   */
+  struct csv_format format;
+
+  /**
+   * What is checked, for the lines that are printed.
+   *
+   * @var const char *subject.
+   */
+  const char *subject;
+
+  /**
+   * The line about the records that are written again.
+   *
+   * @var const char *copy_name.
+   */
+  const char *copy_name;
+};
+
+/**
  * The formats of the random records.
  */
-static const struct csv_format formats[] = {
-  {.delimiter = ',', .quote = '"'},
-  {.delimiter = ';', .quote = '"'},
-  {.delimiter = '\t', .quote = '\''},
-  {.delimiter = ' ', .quote = 'a'},
+static const struct random_format formats[] = {
+  {{.delimiter = ',', .quote = '"'}, "random records with a comma", "random records with a comma give the same bytes when they are written again"},
+  {{.delimiter = ';', .quote = '"'}, "random records with a semicolon", "random records with a semicolon give the same bytes when they are written again"},
+  {{.delimiter = '\t', .quote = '\''}, "random records with a tab", "random records with a tab give the same bytes when they are written again"},
+  {{.delimiter = ' ', .quote = 'a'}, "random records with a space", "random records with a space give the same bytes when they are written again"},
 };
 
 /**
@@ -312,7 +339,7 @@ static int gives_random_records(struct csv_reader *reader, const struct csv_form
 /**
  * Write the random records in one format, and read them back.
  *
- * @param const struct csv_format *format
+ * @param const struct random_format *random_format
  *   The format.
  * @param FILE *stream
  *   An empty file.
@@ -322,16 +349,18 @@ static int gives_random_records(struct csv_reader *reader, const struct csv_form
  * @return int
  *   The number of checks that failed.
  */
-static int check_records_in_files(const struct csv_format *format, FILE *stream, FILE *copy) {
+static int check_records_in_files(const struct random_format *random_format, FILE *stream, FILE *copy) {
+  const struct csv_format *format = &random_format->format;
   int write_status = write_records(format, stream);
-  rewind(stream);
+  write_status += fseek(stream, 0, SEEK_SET);
   struct csv_reader *reader = csv_reader_create(stream, format, SIZE_MAX);
   int come_back = gives_random_records(reader, format, copy);
   csv_reader_destroy(reader);
-  int failures = unit_test_report("csv_write_record() and csv_read_record()", write_status == 0 && come_back != 0, "random records come back");
-  rewind(stream);
-  rewind(copy);
-  return failures + unit_test_streams("random records give the same bytes when they are written again", stream, copy);
+  int failures = unit_test_report(random_format->subject, write_status == 0 && come_back != 0, "they come back");
+  if (fseek(stream, 0, SEEK_SET) != 0 || fseek(copy, 0, SEEK_SET) != 0) {
+    return failures + unit_test_report(random_format->subject, 0, "the files can't be read again");
+  }
+  return failures + unit_test_streams(random_format->copy_name, stream, copy);
 }
 
 /**
@@ -348,12 +377,12 @@ static int check_records(void) {
     if (stream != NULL && copy != NULL) {
       failures += check_records_in_files(&formats[i], stream, copy);
     } else {
-      failures += unit_test_report("csv_write_record() and csv_read_record()", 0, "a temporary file can't be made");
+      failures += unit_test_report(formats[i].subject, 0, "a temporary file can't be made");
     }
     // A full disk shows when the records are read back. An error can still come when a
     // file is closed.
     int close_status = close_files(stream, copy);
-    failures += unit_test_report("fclose()", close_status == 0, "the files of the random records are closed without an error");
+    failures += unit_test_report(formats[i].subject, close_status == 0, "their files are closed without an error");
   }
   return failures;
 }

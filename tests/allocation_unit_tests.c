@@ -7,11 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/csv.h"
 #include "allocation_unit_tests.h"
 #include "files.h"
-#include "test_memory.h"
 
 /**
  * The cells of the large record: more than twice the room for the first ones, so that
@@ -92,9 +92,9 @@ struct allocating_job {
    * Does the job, and frees everything. ALLOCATOR_JOB_FAILED says that memory was missing
    * and that the library reported it as its header says.
    *
-   * @var allocator_job run.
+   * @var allocator_job_function run.
    */
-  allocator_job run;
+  allocator_job_function run;
 
   /**
    * Handed to it: its struct cells, or NULL.
@@ -318,7 +318,7 @@ static enum allocator_job_result read_small_table(void *context) {
  *   The number of checks that failed: 0 or 1.
  */
 static int check_requests(const struct allocating_job *job) {
-  const struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter *counter = allocator_counter_of_program();
   size_t earlier_call_count = allocator_counter_calls(counter);
   enum allocator_job_result result = job->run(job->context);
   size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
@@ -337,7 +337,7 @@ static int check_requests(const struct allocating_job *job) {
  *   The number of checks that failed: 0 or 1.
  */
 static int check_each_failure(const struct allocating_job *job) {
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, job->context, job->call_count + 1);
   char name[MAX_NAME_LENGTH];
   (void)snprintf(name, sizeof(name), "%s, and each request fails alone (%zu wrong, the first is %zu)", job->name, report.wrong_count, report.first_wrong);
@@ -354,7 +354,7 @@ static int check_each_failure(const struct allocating_job *job) {
  *   The number of checks that failed: 0 or 1.
  */
 static int check_no_memory_from(const struct allocating_job *job) {
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   int wrong_count = 0;
   for (size_t request = 1; request <= job->call_count; request++) {
     allocator_counter_fail_from(counter, request);

@@ -650,14 +650,17 @@ static int check_limits(void) {
  *
  * @param FILE *stream
  *   Receives the table, and stands at its start afterwards.
+ *
+ * @return int
+ *   0 on success; otherwise another number.
  */
-static void write_long_table(FILE *stream) {
+static int write_long_table(FILE *stream) {
   fputs("city,country\n", stream);
   for (int i = 0; i < LONG_CELL_LENGTH; i++) {
     fputc('x', stream);
   }
   fputs(",Ecuador\n", stream);
-  rewind(stream);
+  return fseek(stream, 0, SEEK_SET);
 }
 
 /**
@@ -671,10 +674,10 @@ static int check_missing_limit(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
-  write_long_table(stream);
+  int write_status = write_long_table(stream);
   struct table_result result = read_stream(stream, &city_table);
   fclose(stream);
-  int is_as_expected = is_result(&result, "");
+  int is_as_expected = write_status == 0 && is_result(&result, "");
   return unit_test_report(SUBJECT, is_as_expected, "without a limit, a cell of 1,000,000 bytes is read");
 }
 
@@ -733,10 +736,10 @@ static int check_file_after_the_table(void) {
   struct table_result result = read_stream(stream, &city_table);
   int is_as_expected = is_result(&result, "");
   int failures = unit_test_report(SUBJECT, is_as_expected, "the context is NULL");
-  rewind(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
   int first_byte = fgetc(stream);
   fclose(stream);
-  return failures + unit_test_report(SUBJECT, first_byte == 'c', "the stream stays open");
+  return failures + unit_test_report(SUBJECT, seek_status == 0 && first_byte == 'c', "the stream stays open");
 }
 
 /**
