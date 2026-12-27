@@ -112,12 +112,8 @@ int run_parser_unit_tests(void) {
   failures += check_end_states();
   for (size_t i = 0; i < case_count; i++) {
     const char *reason = csv_refusal_describe(reason_cases[i].refusal);
-    int is_same = (strcmp(reason, reason_cases[i].reason) == 0);
+    int is_same = strcmp(reason, reason_cases[i].reason) == 0;
     failures += unit_test_report("csv_refusal_describe()", is_same, reason_cases[i].reason);
   }
-  if (failures > 0) {
-    printf("%d checks of the parser failed.\n", failures);
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

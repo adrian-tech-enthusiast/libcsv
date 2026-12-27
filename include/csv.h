@@ -256,15 +256,15 @@ void csv_record_destroy(struct csv_record *record);
  *   The row.
  * @param void *context
  *   The context of the table, unchanged; it may be NULL.
- * @param char *reason
- *   Room of CSV_REASON_SIZE bytes for the reason, when the row is refused. It is empty
- *   before each row, and its last byte becomes 0 after the call.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Room for the reason, when the row is refused. It is empty before each row, and its
+ *   last byte becomes 0 after the call.
  *
  * @return int
  *   0 to accept the row; 1 to refuse it. Then csv_read_table() keeps what was written
  *   into the reason, or writes its own when nothing was.
  */
-typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char *reason);
+typedef int (*csv_table_visitor)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
 
 /**
  * A table whose header is known, and what happens with its rows. A field that is left

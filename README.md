@@ -5,16 +5,17 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libcsv/actions/workflows/unit-tests.yml) |
 
 A C library that reads and writes CSV files. You call one function per record and get its cells, or
-the reason why the file is wrong. What you write, other programs read back as it was. The format is the
-one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
+the reason why the file is wrong. What you write, other programs read back as it was. The format is
+the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 
 ## Features
 
 - **One record at a time:** `csv_read_record()` gives the next record of a file, and
   `csv_parse_record()` reads one from a text. They do the job of PHP's `fgetcsv()` and
   `str_getcsv()`.
-- **The format of RFC 4180:** delimiters, line breaks and doubled quotes inside quotes. Lines end with an
-  LF or a CRLF, the last one also with nothing, and a UTF-8 byte-order mark at the start is dropped.
+- **The format of RFC 4180:** delimiters, line breaks and doubled quotes inside quotes. Lines end
+  with an LF or a CRLF, the last one also with nothing, and a UTF-8 byte-order mark at the start is
+  dropped.
 - **Nothing skipped in silence:** a quote that never closes, text after a closing quote, a zero
   byte, or a record over your limit ends the reading with a reason that names the line.
 - **Large files:** a file is read in blocks, and the memory follows the longest record, not the
@@ -35,18 +36,18 @@ one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 |---|---|---|
 | [RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files](https://www.rfc-editor.org/rfc/rfc4180) (IETF, 2005, informational), section 2 | the rules for line breaks, delimiters and quotes: 1, 2 and 4 to 7 | `csv_read_record()`, `csv_parse_record()`, `csv_write_record()` |
 
-The RFC says about itself that it is no Internet standard: it writes down what most programs do. This
-library differs from its section 2 in these points:
+The RFC says about itself that it is no Internet standard: it writes down what most programs do.
+This library differs from its section 2 in these points:
 
-- **Line breaks (rule 1):** a line may also end with an LF alone, and `csv_write_record()` ends each one
-  with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
-- **A header (rule 3)** is a record like any other. Only `csv_read_table()` tells it apart: the first record
-  must hold the names that the program gives.
-- **The number of cells (rule 4)** can change from record to record, and each record says how many it
-  has. An empty line is a record without cells, not one with an empty cell. `csv_read_table()` refuses a
-  row whose number of cells isn't that of the header.
-- **A quote inside a cell without quotes (rule 5)** is read as text. `csv_write_record()` never writes
-  one: it quotes the cell.
+- **Line breaks (rule 1):** a line may also end with an LF alone, and `csv_write_record()` ends each
+  one with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
+- **A header (rule 3)** is a record like any other. Only `csv_read_table()` tells it apart: the
+  first record must hold the names that the program gives.
+- **The number of cells (rule 4)** can change from record to record, and each record says how many
+  it has. An empty line is a record without cells, not one with an empty cell. `csv_read_table()`
+  refuses a row whose number of cells isn't that of the header.
+- **A quote inside a cell without quotes (rule 5)** is read as text. `csv_write_record()` never
+  writes one: it quotes the cell.
 - **More than the RFC has:** another delimiter or quote, any byte but zero in a cell, and a UTF-8
   byte-order mark at the start of a file, which is dropped.
 
@@ -59,14 +60,14 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.1.0) or later | gives the memory, and lets your program replace where it comes from |
 
 The parser's state machine comes from
-[libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into this
-library, so your program needs nothing more for it.
+[libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
+this library, so your program needs nothing more for it.
 
 ## Installation
 
-The newest version is on the
-[releases page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After liballocator, these
-commands install version 1.2.1:
+The newest version is on the [releases
+page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After liballocator, these commands
+install version 1.2.1:
 
 1. Download the library and its header:
 
@@ -83,9 +84,10 @@ commands install version 1.2.1:
    ldconfig -p | grep libcsv.so
    ```
 
-To put the library into your program instead, link `libcsv.a` from the same release, and
-`liballocator.a` after it. To build both yourself, clone the repository, run `.github/build.sh`, and
-then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, take `libcsv.a` from the same release: the
+section [Compiling](#compiling) has the command. To build both yourself, clone the repository, run
+`.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to
+the folder in `PREFIX`.
 
 ## Usage
 
@@ -163,13 +165,13 @@ small table, then reads it back row by row:
  *   The row.
  * @param void *context
  *   The context, unused.
- * @param char *reason
+ * @param char reason[CSV_REASON_SIZE]
  *   The reason, unused.
  *
  * @return int
  *   0 always.
  */
-static int print_row(const struct csv_record *row, void *context, char *reason) {
+static int print_row(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
   (void)context;
   (void)reason;
   printf("Line %zu:", row->line_number);
@@ -278,10 +280,17 @@ end and called `clearerr()`.
 
 ### Compiling
 
-Save the example as `my_program.c`, and link it with the library:
+Save an example as `my_program.c`, and link it with the library:
 
 ```bash
 gcc -o my_program my_program.c -lcsv
+```
+
+With the static libraries, the program needs neither of them when it runs. liballocator comes
+last, because libcsv calls it:
+
+```bash
+gcc -o my_program my_program.c libcsv.a liballocator.a
 ```
 
 ## API
@@ -296,6 +305,25 @@ Each function is described in [`include/csv.h`](include/csv.h):
 | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | `csv_write_record()` | writes one record, and ends its line |
 | `csv_read_table()` | reads a table whose header is known, row by row |
+
+## From version 1 to version 2
+
+A file gives the same records, cells and line numbers as before, and a record the same bytes. Two
+functions have other arguments, and the compiler finds each place:
+
+| Version 1 | Version 2 |
+|---|---|
+| `csv_read_table(stream, columns, column_count, visitor, context, reason)` | `csv_read_table(stream, &table, reason)`: the four in the middle are the fields `columns`, `column_count`, `visit_row` and `context` of a `struct csv_table`. Its `format` can be left out |
+| `csv_parse_record(text, length, format)` | `csv_parse_record(text, length, format, reason)`: it says why it refuses a text, in a `char reason[CSV_REASON_SIZE]` of yours |
+| `CSV_TABLE_REASON_SIZE` | `CSV_REASON_SIZE`, with the same size |
+
+Here the compiler finds nothing, but the library does something else:
+
+- **`csv_write_record()` refuses a stream with an error.** After a write that failed, version 1 put
+  the next record right behind the half one, and returned 0. A program that repairs the end of its
+  file itself calls `clearerr()` before it writes on.
+- **The last byte of a reason becomes 0** after each call of your function for a row. A reason of
+  256 bytes without an end was read beyond its room before.
 
 ## Contributing
 

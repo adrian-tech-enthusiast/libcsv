@@ -91,6 +91,12 @@ const struct text_case text_cases[] = {
 /** {@inheritdoc} */
 const size_t text_case_count = sizeof(text_cases) / sizeof(text_cases[0]);
 
+/** {@inheritdoc} */
+const char damaged_table[] = "city,country,note\r\n\"Quito, EC\",\"Ecu\"\"ador\",\r\nLima,Peru,\"by\nthe sea\"\n";
+
+/** {@inheritdoc} */
+const size_t damaged_table_length = sizeof(damaged_table) - 1;
+
 /**
  * Add bytes to a description. What doesn't fit is left out, and the comparison
  * then fails.
@@ -142,4 +148,10 @@ void describe_record(struct description *description, const struct csv_record *r
     }
     append(description, "]", 1);
   }
+}
+
+/** {@inheritdoc} */
+int is_same_description(const struct description *first, const struct description *second) {
+  int is_full = first->length + 1 >= sizeof(first->text);
+  return is_full == 0 && strcmp(first->text, second->text) == 0;
 }

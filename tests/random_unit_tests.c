@@ -15,7 +15,9 @@
 #include <prng.h>
 #include <test.h>
 #include "../src/reader.h"
+#include "files.h"
 #include "random_unit_tests.h"
+#include "reading.h"
 #include "text_cases.h"
 
 /**
@@ -99,6 +101,53 @@ struct random_record {
 };
 
 /**
+ * A random text.
+ */
+struct random_text {
+
+  /**
+   * Its bytes, which may be zero too.
+   *
+   * @var char bytes[MAX_RANDOM_LENGTH].
+   */
+  char bytes[MAX_RANDOM_LENGTH];
+
+  /**
+   * The number of bytes.
+   *
+   * @var size_t length.
+   */
+  size_t length;
+
+  /**
+   * The number of bytes that a reader takes at a time.
+   *
+   * @var size_t block_size.
+   */
+  size_t block_size;
+};
+
+/**
+ * The answers about the random texts.
+ */
+struct answer_counts {
+
+  /**
+   * How many texts a reader found one record in at most.
+   *
+   * @var size_t taken_count.
+   */
+  size_t taken_count;
+
+  /**
+   * How often csv_parse_record() gave the answer of the reader.
+   *
+   * @var size_t agreement_count.
+   */
+  size_t agreement_count;
+};
+
+/**
  * The formats of the random records.
  */
 static const struct csv_format formats[] = {
@@ -173,31 +222,6 @@ static int has_same_fields(const struct csv_record *record, const struct random_
 }
 
 /**
- * Compare two files, byte for byte.
- *
- * @param FILE *first
- *   A file.
- * @param FILE *second
- *   Another one.
- *
- * @return int
- *   1 when they hold the same bytes; otherwise 0.
- */
-static int has_same_bytes(FILE *first, FILE *second) {
-  rewind(first);
-  rewind(second);
-  int first_byte = 0;
-  while (first_byte != EOF) {
-    first_byte = fgetc(first);
-    int second_byte = fgetc(second);
-    if (first_byte != second_byte) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
-/**
  * Read the random records back, compare each one, and write it again.
  *
  * @param struct csv_reader *reader
@@ -219,14 +243,10 @@ static size_t read_records_back(struct csv_reader *reader, const struct csv_form
     make_record(&expected, prng);
     const struct csv_record *record = NULL;
     enum csv_status status = csv_read_record(reader, &record);
-    if (status != CSV_RECORD || record->line_number != line_number) {
+    if (status != CSV_RECORD || record->line_number != line_number || !has_same_fields(record, &expected)) {
       return i;
     }
-    if (!has_same_fields(record, &expected)) {
-      return i;
-    }
-    int copy_status = csv_write_record(copy, format, record->fields, record->field_count);
-    if (copy_status != 0) {
+    if (csv_write_record(copy, format, record->fields, record->field_count) != 0) {
       return i;
     }
     line_number += expected.line_break_count + 1;
@@ -235,7 +255,7 @@ static size_t read_records_back(struct csv_reader *reader, const struct csv_form
 }
 
 /**
- * Write random records.
+ * Write the random records.
  *
  * @param const struct csv_format *format
  *   The format to write them in.
@@ -245,7 +265,7 @@ static size_t read_records_back(struct csv_reader *reader, const struct csv_form
  * @return int
  *   0 when each one was written; otherwise another number.
  */
-static int write_random_records(const struct csv_format *format, FILE *stream) {
+static int write_records(const struct csv_format *format, FILE *stream) {
   struct prng *prng = prng_create(SEED);
   if (prng == NULL) {
     return 1;
@@ -261,7 +281,36 @@ static int write_random_records(const struct csv_format *format, FILE *stream) {
 }
 
 /**
- * Write random records in one format, and read them back.
+ * Tell whether a reader gives the random records, and then the end.
+ *
+ * @param struct csv_reader *reader
+ *   The reader of the file that holds them.
+ * @param const struct csv_format *format
+ *   The format to write them in again.
+ * @param FILE *copy
+ *   Receives the records again.
+ *
+ * @return int
+ *   1 when it does; otherwise 0, and the number of right records is printed.
+ */
+static int gives_random_records(struct csv_reader *reader, const struct csv_format *format, FILE *copy) {
+  struct prng *prng = prng_create(SEED);
+  if (prng == NULL) {
+    return 0;
+  }
+  size_t record_count = read_records_back(reader, format, copy, prng);
+  prng_destroy(prng);
+  const struct csv_record *record = NULL;
+  enum csv_status last_status = csv_read_record(reader, &record);
+  if (record_count == RECORD_COUNT && last_status == CSV_END) {
+    return 1;
+  }
+  printf("%zu of the records came back.\n", record_count);
+  return 0;
+}
+
+/**
+ * Write the random records in one format, and read them back.
  *
  * @param const struct csv_format *format
  *   The format.
@@ -271,28 +320,18 @@ static int write_random_records(const struct csv_format *format, FILE *stream) {
  *   Another one.
  *
  * @return int
- *   1 when every record came back as it was, and gives the same bytes when it
- *   is written again; otherwise 0.
+ *   The number of checks that failed.
  */
-static int comes_back(const struct csv_format *format, FILE *stream, FILE *copy) {
-  int status = write_random_records(format, stream);
-  struct prng *prng = prng_create(SEED);
-  if (status != 0 || prng == NULL) {
-    prng_destroy(prng);
-    return 0;
-  }
+static int check_records_in_files(const struct csv_format *format, FILE *stream, FILE *copy) {
+  int write_status = write_records(format, stream);
   rewind(stream);
   struct csv_reader *reader = csv_reader_create(stream, format, SIZE_MAX);
-  size_t record_count = read_records_back(reader, format, copy, prng);
-  prng_destroy(prng);
-  const struct csv_record *record = NULL;
-  enum csv_status last_status = csv_read_record(reader, &record);
+  int come_back = gives_random_records(reader, format, copy);
   csv_reader_destroy(reader);
-  if (record_count != RECORD_COUNT || last_status != CSV_END) {
-    printf("%zu of the records came back.\n", record_count);
-    return 0;
-  }
-  return has_same_bytes(stream, copy);
+  int failures = unit_test_report("csv_write_record() and csv_read_record()", write_status == 0 && come_back != 0, "random records come back");
+  rewind(stream);
+  rewind(copy);
+  return failures + unit_test_streams("random records give the same bytes when they are written again", stream, copy);
 }
 
 /**
@@ -303,100 +342,124 @@ static int comes_back(const struct csv_format *format, FILE *stream, FILE *copy)
  */
 static int check_records(void) {
   int failures = 0;
-  size_t format_count = sizeof(formats) / sizeof(formats[0]);
-  for (size_t i = 0; i < format_count; i++) {
+  for (size_t i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
     FILE *stream = unit_test_open_text("", 0);
     FILE *copy = unit_test_open_text("", 0);
-    int is_as_expected = 0;
     if (stream != NULL && copy != NULL) {
-      is_as_expected = comes_back(&formats[i], stream, copy);
+      failures += check_records_in_files(&formats[i], stream, copy);
+    } else {
+      failures += unit_test_report("csv_write_record() and csv_read_record()", 0, "a temporary file can't be made");
     }
-    failures += unit_test_report("csv_write_record() and csv_read_record()", is_as_expected, "random records come back");
-
-    // A full disk shows when the records are read back. An error can still come
-    // when a file is closed.
-    int close_status = 0;
-    if (stream != NULL) {
-      close_status += fclose(stream);
-    }
-    if (copy != NULL) {
-      close_status += fclose(copy);
-    }
-    failures += unit_test_report("fclose()", (close_status == 0), "the files of the random records are closed without an error");
+    // A full disk shows when the records are read back. An error can still come when a
+    // file is closed.
+    int close_status = close_files(stream, copy);
+    failures += unit_test_report("fclose()", close_status == 0, "the files of the random records are closed without an error");
   }
   return failures;
 }
 
 /**
- * Read a text with a reader, and describe its records.
+ * Make the next random text.
  *
- * @param const char *text
- *   The text.
- * @param size_t length
- *   The length of the text.
- * @param size_t block_size
- *   The number of bytes to read at a time.
- * @param struct description *description
- *   Receives the records; one without cells when an accepted text holds none.
+ * @param struct random_text *text
+ *   Receives the text.
+ * @param struct prng *prng
+ *   The random numbers.
+ */
+static void make_text(struct random_text *text, struct prng *prng) {
+  text->length = (size_t)prng_next_below(prng, MAX_RANDOM_LENGTH + 1);
+  for (size_t i = 0; i < text->length; i++) {
+    text->bytes[i] = text_bytes[prng_next_below(prng, sizeof(text_bytes))];
+  }
+  text->block_size = (size_t)prng_next_below(prng, MAX_BLOCK_SIZE) + 1;
+}
+
+/**
+ * Read a random text with a reader.
+ *
+ * @param struct random_text *text
+ *   The text. It stays as it is.
+ * @param struct reading *reading
+ *   Receives what the reader gave.
  *
  * @return int
- *   1 when the text is read to its end and holds at most one record; 0 when it
- *   holds more or is refused; -1 when it can't be opened.
+ *   0 on success; 1 when the text can't be opened.
  */
-static int holds_one_record(const char *text, size_t length, size_t block_size, struct description *description) {
-  char bytes[MAX_RANDOM_LENGTH];
-  memcpy(bytes, text, length);
-  FILE *stream = fmemopen(bytes, length, "r");
+static int read_text(struct random_text *text, struct reading *reading) {
+  FILE *stream = fmemopen(text->bytes, text->length, "r");
   if (stream == NULL) {
-    return -1;
+    return 1;
   }
-  struct csv_reader *reader = csv_reader_create_with_block(stream, NULL, SIZE_MAX, block_size);
-  const struct csv_record empty_line = {NULL, NULL, 0, 1, NULL};
-  size_t record_count = 0;
-  const struct csv_record *record = NULL;
-  start_description(description);
-  enum csv_status status = csv_read_record(reader, &record);
-  while (status == CSV_RECORD && record_count <= length) {
-    describe_record(description, record);
-    record_count++;
-    status = csv_read_record(reader, &record);
-  }
-  if (record_count == 0) {
-    describe_record(description, &empty_line);
-  }
+  struct csv_reader *reader = csv_reader_create_with_block(stream, NULL, SIZE_MAX, text->block_size);
+  read_to_end(reader, NULL, reading);
   csv_reader_destroy(reader);
   fclose(stream);
-  return status == CSV_END && record_count <= 1;
+  return 0;
+}
+
+/**
+ * Tell whether a text is one that csv_parse_record() has to take: a reader comes to its
+ * end, and finds one record at most.
+ *
+ * @param const struct reading *reading
+ *   What the reader gave.
+ *
+ * @return int
+ *   1 when it is; otherwise 0.
+ */
+static int is_one_record(const struct reading *reading) {
+  return reading->status == CSV_END && reading->record_count <= 1;
 }
 
 /**
  * Tell whether csv_parse_record() finds in a text what a reader found.
  *
- * @param const char *text
+ * @param const struct random_text *text
  *   The text.
- * @param size_t length
- *   The length of the text.
- * @param int is_one_record
- *   1 when the reader found one record; otherwise 0.
- * @param const struct description *expected
- *   The reader's record.
+ * @param const struct reading *reading
+ *   What the reader gave.
  *
  * @return int
  *   1 when they agree; otherwise 0.
  */
-static int agrees_with_reader(const char *text, size_t length, int is_one_record, const struct description *expected) {
+static int agrees_with_reader(const struct random_text *text, const struct reading *reading) {
   char reason[CSV_REASON_SIZE];
-  struct csv_record *record = csv_parse_record(text, length, NULL, reason);
-  if (record == NULL || is_one_record == 0) {
-    int is_same_answer = record == NULL && is_one_record == 0 && reason[0] != '\0';
-    csv_record_destroy(record);
-    return is_same_answer;
+  struct csv_record *record = csv_parse_record(text->bytes, text->length, NULL, reason);
+  if (record == NULL) {
+    return !is_one_record(reading) && reason[0] != '\0';
   }
   struct description description;
   start_description(&description);
   describe_record(&description, record);
   csv_record_destroy(record);
-  return (strcmp(description.text, expected->text) == 0);
+  // A text without a record is an empty line: a record with no cells.
+  const char *expected = (reading->record_count == 0) ? "1" : reading->description.text;
+  return is_one_record(reading) && strcmp(description.text, expected) == 0;
+}
+
+/**
+ * Read random texts in both ways, and count the answers.
+ *
+ * @param struct answer_counts *counts
+ *   Receives the counts.
+ * @param struct prng *prng
+ *   The random numbers.
+ *
+ * @return int
+ *   0 on success; 1 when a text can't be opened.
+ */
+static int count_answers(struct answer_counts *counts, struct prng *prng) {
+  for (size_t i = 0; i < TEXT_COUNT; i++) {
+    struct random_text text;
+    make_text(&text, prng);
+    struct reading reading;
+    if (read_text(&text, &reading) != 0) {
+      return 1;
+    }
+    counts->taken_count += (size_t)is_one_record(&reading);
+    counts->agreement_count += (size_t)agrees_with_reader(&text, &reading);
+  }
+  return 0;
 }
 
 /**
@@ -410,40 +473,22 @@ static int check_texts(void) {
   if (prng == NULL) {
     return unit_test_report("prng_create()", 0, "there is no memory for a generator");
   }
-  size_t one_record_count = 0;
-  size_t disagreement_count = 0;
-  for (size_t i = 0; i < TEXT_COUNT; i++) {
-    char text[MAX_RANDOM_LENGTH];
-    size_t length = (size_t)prng_next_below(prng, MAX_RANDOM_LENGTH + 1);
-    for (size_t j = 0; j < length; j++) {
-      text[j] = text_bytes[prng_next_below(prng, sizeof(text_bytes))];
-    }
-    size_t block_size = (size_t)prng_next_below(prng, MAX_BLOCK_SIZE) + 1;
-    struct description description;
-    int is_one_record = holds_one_record(text, length, block_size, &description);
-    if (is_one_record == -1) {
-      prng_destroy(prng);
-      return unit_test_report("csv_parse_record() and csv_read_record()", 0, "a random text can't be opened");
-    }
-    one_record_count += (is_one_record != 0);
-    disagreement_count += (agrees_with_reader(text, length, is_one_record, &description) == 0);
-  }
+  struct answer_counts counts = {.taken_count = 0, .agreement_count = 0};
+  int status = count_answers(&counts, prng);
   prng_destroy(prng);
-  size_t other_count = TEXT_COUNT - one_record_count;
-  printf("Of %d random texts, %zu hold one record and %zu don't.\n", TEXT_COUNT, one_record_count, other_count);
-  int failures = unit_test_report("csv_parse_record() and csv_read_record()", (disagreement_count == 0), "they agree on random texts");
-  int is_both_sided = one_record_count >= MIN_TEXT_COUNT && other_count >= MIN_TEXT_COUNT;
-  failures += unit_test_report("csv_parse_record() and csv_read_record()", is_both_sided, "enough random texts of each kind");
-  return failures;
+  if (status != 0) {
+    return unit_test_report("csv_parse_record() and csv_read_record()", 0, "a random text can't be opened");
+  }
+  size_t refused_count = TEXT_COUNT - counts.taken_count;
+  printf("Of %d random texts, %zu hold one record and %zu don't.\n", TEXT_COUNT, counts.taken_count, refused_count);
+  int failures = unit_test_report("csv_parse_record() and csv_read_record()", counts.agreement_count == TEXT_COUNT, "they agree on random texts");
+  int is_both_sided = counts.taken_count >= MIN_TEXT_COUNT && refused_count >= MIN_TEXT_COUNT;
+  return failures + unit_test_report("csv_parse_record() and csv_read_record()", is_both_sided, "enough random texts of each kind");
 }
 
 /** {@inheritdoc} */
 int run_random_unit_tests(void) {
   int failures = check_records();
   failures += check_texts();
-  if (failures > 0) {
-    printf("%d checks with random records and texts failed.\n", failures);
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
