@@ -272,13 +272,13 @@ void csv_record_destroy(struct csv_record *record);
  * @param void *context
  *   The context of the table, unchanged; it may be NULL.
  * @param char reason[CSV_REASON_SIZE]
- *   Room for the reason, when the row is refused. It is empty before each row, and its
- *   last byte becomes 0 after the call. csv_read_table() adds no line to it: the
- *   function can name row->line_number itself.
+ *   Room for the reason, when the row is refused. It is empty before each row.
+ *   csv_read_table() writes the line in front of it, such as "line 2: ", so the function
+ *   leaves the line out.
  *
  * @return int
- *   0 to accept the row; every other number refuses it. Then csv_read_table() keeps what
- *   was written into the reason, or writes its own when nothing was.
+ *   0 to accept the row; every other number refuses it. Then csv_read_table() gives what
+ *   was written into the reason, or its own when nothing was.
  */
 typedef int (*csv_visit_row_function)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
 
@@ -332,6 +332,16 @@ struct csv_table {
    * @var size_t max_record_size.
    */
   size_t max_record_size;
+
+  /**
+   * 1 when the last line needs a line break too: a file without it is refused, and
+   * visit_row doesn't get that line. It is for a file whose writer ends each line, as
+   * csv_write_record() does: without the last line break, it was cut off. It may be left
+   * out: 0 takes such a file, as RFC 4180 does.
+   *
+   * @var int needs_last_line_break.
+   */
+  int needs_last_line_break;
 };
 
 /**
@@ -342,8 +352,9 @@ struct csv_table {
  * row must have exactly column_count cells, so an empty line is refused. Reading stops
  * at the first refusal, and nothing is printed.
  *
- * The last row needs no line break, and visit_row isn't told that it is missing. Its last
- * cell can be complete or only a beginning, as csv_read_record() says.
+ * The last line needs no line break, unless the table asks for it, and visit_row isn't told
+ * that it is missing. Its last cell can be complete or only a beginning, as
+ * csv_read_record() says.
  *
  * @param FILE *stream
  *   The file, as for csv_reader_create(). The caller opens and closes it, and doesn't
@@ -352,7 +363,9 @@ struct csv_table {
  *   The table.
  * @param char reason[CSV_REASON_SIZE]
  *   Receives the reason of a refusal: the reader's own, a header or a row that is wrong,
- *   or what visit_row wrote. It holds the empty text on success.
+ *   or what visit_row wrote. Each one about a record begins with its line. One that is too
+ *   long for the room is cut, and ends with a whole character of UTF-8. It holds the empty
+ *   text on success.
  *
  * @return int
  *   0 on success, including a header with no rows. 1 when an argument is refused, the

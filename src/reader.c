@@ -76,7 +76,9 @@ static enum csv_parser_result finish_file(struct csv_reader *reader) {
   if (ferror(reader->stream) != 0) {
     return csv_internal_parser_refuse(&reader->parser, CSV_REFUSAL_READ_ERROR, reader->parser.line_number);
   }
-  return csv_internal_parser_finish(&reader->parser);
+  enum csv_parser_result result = csv_internal_parser_finish(&reader->parser);
+  reader->has_open_line = (result == CSV_PARSER_RECORD);
+  return result;
 }
 
 /**
@@ -215,6 +217,7 @@ static void start_reader(struct csv_reader *reader, FILE *stream) {
   reader->block_position = 0;
   reader->is_started = 0;
   reader->is_exhausted = 0;
+  reader->has_open_line = 0;
   reader->status = CSV_RECORD;
   reader->error[0] = '\0';
 }
@@ -240,6 +243,11 @@ struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const str
 /** {@inheritdoc} */
 struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size) {
   return csv_internal_reader_create_with_block(stream, format, max_record_size, BLOCK_SIZE);
+}
+
+/** {@inheritdoc} */
+int csv_internal_reader_has_open_line(const struct csv_reader *reader) {
+  return reader->has_open_line;
 }
 
 /** {@inheritdoc} */
