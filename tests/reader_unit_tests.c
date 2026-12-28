@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <test.h>
 #include <unistd.h>
+#include <test.h>
 #include "../src/reader.h"
 #include "../src/rules.h"
 #include "files.h"
