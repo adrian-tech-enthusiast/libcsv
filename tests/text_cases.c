@@ -3,9 +3,9 @@
  * @brief The texts that several tests read, and how a record is described.
  */
 
-#include <num.h>
 #include <stdio.h>
 #include <string.h>
+#include <num.h>
 #include "text_cases.h"
 
 /**

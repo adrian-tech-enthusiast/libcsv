@@ -87,7 +87,7 @@ enum csv_byte_kind {
 
 /**
  * What the parser does with a byte that it takes. The first action is 1, because 0 is
- * STATE_MACHINE_REFUSED.
+ * STATE_MACHINE_MISSING, the action of an entry that nobody wrote.
  */
 enum csv_byte_action {
 
