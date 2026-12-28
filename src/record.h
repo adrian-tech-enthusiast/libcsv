@@ -2,6 +2,7 @@
  * @file record.h
  * @brief A record while it is read: it grows one byte and one cell at a time.
  */
+
 #ifndef RECORD_H
 #define RECORD_H
 

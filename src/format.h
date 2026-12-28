@@ -2,6 +2,7 @@
  * @file format.h
  * @brief What a CSV text looks like: its two characters.
  */
+
 #ifndef FORMAT_H
 #define FORMAT_H
 

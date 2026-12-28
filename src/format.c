@@ -2,6 +2,7 @@
  * @file format.c
  * @brief Which two characters a CSV text may use.
  */
+
 #include <limits.h>
 #include "format.h"
 
@@ -32,6 +33,7 @@ static int is_format_character(char character) {
   if (character == '\0' || character == '\r' || character == '\n') {
     return 0;
   }
+
   // A char may be signed, and a byte above 127 is then a negative number.
   unsigned char byte = (unsigned char)character;
   return byte <= LAST_ASCII_CHARACTER;
@@ -51,6 +53,7 @@ static int format_is_valid(const struct csv_format *format) {
   if (!is_format_character(format->delimiter) || !is_format_character(format->quote)) {
     return 0;
   }
+
   // A quote that is the delimiter too could mean either.
   return format->delimiter != format->quote;
 }

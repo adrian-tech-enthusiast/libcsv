@@ -3,6 +3,7 @@
  * @brief The temporary files that several tests read and write.
  */
 
+#include <stdio.h>
 #include <test.h>
 #include "files.h"
 #include "text_cases.h"
@@ -22,6 +23,7 @@ FILE* open_text_with_error(const char *text) {
   if (stream == NULL) {
     return NULL;
   }
+
   // The stream can only be read, so this write fails, and the text stays as it is.
   (void)fputc('x', stream);
   if (ferror(stream) == 0) {

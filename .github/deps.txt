@@ -1,7 +1,7 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
-libnum v1.2.0 public
+libnum v1.4.0 public
 liballocator v3.2.0 public
-libstr v5.5.0 public
+libstr v5.6.0 public
 libstatemachine v2.1.0 public
 libprng v3.0.2 public tests
 libtest v3.1.0 public tests

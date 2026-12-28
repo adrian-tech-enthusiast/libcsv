@@ -2,9 +2,11 @@
  * @file reader.h
  * @brief The reader of a file, for the library and its tests.
  */
+
 #ifndef READER_H
 #define READER_H
 
+#include <stdio.h>
 #include "parser.h"
 
 /**

@@ -6,6 +6,7 @@
  * The parser remembers where it is by its state alone, so its bytes can come in
  * pieces of any size.
  */
+
 #ifndef PARSER_H
 #define PARSER_H
 
@@ -38,7 +39,7 @@ enum csv_parser_result {
   /**
    * A refusal.
    */
-  CSV_PARSER_REFUSED
+  CSV_PARSER_REFUSED,
 };
 
 /**

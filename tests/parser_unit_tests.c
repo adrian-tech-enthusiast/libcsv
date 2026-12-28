@@ -98,7 +98,7 @@ static int check_end_states(void) {
     parser.state = state;
     enum csv_parser_result result = csv_internal_parser_finish(&parser);
     csv_internal_parser_clear(&parser);
-    int may_end = result != CSV_PARSER_REFUSED;
+    int may_end = (result != CSV_PARSER_REFUSED);
     if (may_end != is_end_state(state)) {
       printf("A text that ends in state %d is answered with %d.\n", state, (int)result);
       wrong_count++;
@@ -114,7 +114,7 @@ int run_parser_unit_tests(void) {
   failures += check_end_states();
   for (size_t i = 0; i < case_count; i++) {
     const char *reason = csv_internal_refusal_describe(reason_cases[i].kind);
-    int is_same = strcmp(reason, reason_cases[i].reason) == 0;
+    int is_same = (strcmp(reason, reason_cases[i].reason) == 0);
     failures += unit_test_report("csv_internal_refusal_describe()", is_same, reason_cases[i].reason);
   }
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

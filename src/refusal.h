@@ -2,6 +2,7 @@
  * @file refusal.h
  * @brief Why a text is refused, and how a caller is told.
  */
+
 #ifndef REFUSAL_H
 #define REFUSAL_H
 
@@ -56,7 +57,7 @@ enum csv_refusal_kind {
   /**
    * The file that the text comes from can't be read.
    */
-  CSV_REFUSAL_READ_ERROR
+  CSV_REFUSAL_READ_ERROR,
 };
 
 /**

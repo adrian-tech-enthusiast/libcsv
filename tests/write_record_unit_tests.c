@@ -208,7 +208,7 @@ static int is_written_right(const struct record_case *record) {
   }
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
   size_t length = strlen(record->expected);
-  int is_refused = length == 0;
+  int is_refused = (length == 0);
   int is_right = status == is_refused && unit_test_stream_holds(stream, record->expected, length);
   fclose(stream);
   return is_right;
@@ -317,6 +317,7 @@ static int write_to_small_disk(const struct record_case *record, size_t room) {
     return -1;
   }
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
+
   // What is in the buffer can't be written either.
   fclose(stream);
   return status;
@@ -336,7 +337,7 @@ static int is_each_failure_told(const struct record_case *record) {
   size_t length = strlen(record->expected);
   for (size_t room = 0; room <= length; room++) {
     int status = write_to_small_disk(record, room);
-    int is_too_small = room < length;
+    int is_too_small = (room < length);
     if (status != is_too_small) {
       printf("With room for %zu bytes, csv_write_record() returned %d.\n", room, status);
       return 0;
@@ -396,6 +397,7 @@ static int check_record_after_a_failed_one(void) {
   setbuf(small.stream, NULL);
   int is_right = leaves_in_memory(&small, "Arequipa", 1, "Arequipa,Pe");
   int failures = unit_test_report(SUBJECT, is_right, "the room ends in the middle of a record");
+
   // There is room at the start again. fseek() leaves the error of the stream.
   int seek_status = fseek(small.stream, 0, SEEK_SET);
   is_right = seek_status == 0 && leaves_in_memory(&small, "Lima", 1, "Arequipa,Pe");

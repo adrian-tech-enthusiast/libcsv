@@ -209,6 +209,7 @@ static void write_large_text(char *text) {
   for (size_t i = 0; i < LARGE_FIELD_COUNT; i++) {
     memcpy(text + (i * sizeof(LARGE_FIELD_TEXT)), LARGE_FIELD_TEXT ",", sizeof(LARGE_FIELD_TEXT));
   }
+
   // The last cell has the LF in place of a comma.
   text[LARGE_TEXT_LENGTH - 1] = '\n';
 }
@@ -231,6 +232,7 @@ static enum allocator_job_result read_record(struct csv_reader *reader, const st
     int is_right = has_cells(record, cells);
     return find_result(is_right);
   }
+
   // The reader says why, and a later call gives the same answer.
   enum csv_status later_status = csv_read_record(reader, &record);
   if (status != CSV_FAILURE || later_status != CSV_FAILURE) {
@@ -328,7 +330,7 @@ static int check_job(const struct allocating_job *job) {
   char text[ALLOCATOR_COUNTER_TEXT_SIZE];
   int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
   char name[MAX_NAME_LENGTH];
-  (void)snprintf(name, sizeof(name), "%s: %s", job->name, text);  // The room is enough for both.
+  (void)snprintf(name, sizeof(name), "%s: %s", job->name, text); // The room is enough for both.
   return unit_test_report(job->subject, is_right, name);
 }
 
@@ -341,14 +343,18 @@ int run_allocation_unit_tests(void) {
   long_cell[LONG_CELL_LENGTH] = '\0';
   struct cells no_cells = {"", 0, "", 0};
   struct cells two_cells = {"a,a\n", 4, "a", 2};
+
   // A reader takes the room for these cells before the one for their text.
   struct cells empty_cells = {",\n", 2, "", 2};
+
   // This cell ends with the text, and not with a line break.
   struct cells last_cell = {"\"\"", 2, "", 1};
+
   // This record needs all the room that is taken: one byte more than its text.
   struct cells full_cells = {",", 1, "", 2};
   struct cells long_cells = {long_cell, LONG_CELL_LENGTH, long_cell, 1};
   struct cells large_cells = {large_text, sizeof(large_text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT};
+
   // A record takes three blocks: its text, its cells and their lengths. Each begins with
   // room for 16. The large one lets the cells and their lengths grow twice.
   // A reader lets the text grow five times too. csv_parse_record() knows its length, so

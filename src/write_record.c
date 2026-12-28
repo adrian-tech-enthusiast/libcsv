@@ -2,7 +2,9 @@
  * @file write_record.c
  * @brief Write one record, with quotes around the cells that need them.
  */
+
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <strutils.h>
 #include "format.h"
@@ -189,6 +191,7 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
   if (csv_internal_format_check(format, &checked_format) != 0) {
     return 1;
   }
+
   // After a write that failed, the stream can end with a part of a record.
   if (ferror(stream) != 0) {
     return 1;

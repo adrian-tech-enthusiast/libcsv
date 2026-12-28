@@ -2,6 +2,7 @@
  * @file record.c
  * @brief The memory of a record: three blocks that grow with it.
  */
+
 #include <allocator.h>
 #include "record.h"
 
@@ -122,6 +123,7 @@ int csv_internal_record_builder_end_cell(struct csv_record_builder *builder) {
   if (make_room_for_cell(builder) != 0) {
     return 1;
   }
+
   // The zero byte isn't part of the cell's length.
   size_t length = builder->text_length - builder->cell_start;
   if (csv_internal_record_builder_add_byte(builder, '\0') != 0) {
@@ -139,6 +141,7 @@ void csv_internal_record_builder_finish(struct csv_record_builder *builder) {
   size_t cell_start = 0;
   for (size_t i = 0; i < record->field_count; i++) {
     record->fields[i] = record->text + cell_start;
+
     // The next cell starts after this one's zero byte.
     cell_start += record->lengths[i] + 1;
   }

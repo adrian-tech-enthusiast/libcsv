@@ -176,6 +176,7 @@ static int gives_records(struct csv_reader *reader, const struct text_case *text
   if (!is_ended(reader, &reading) || reading.record_count != text_case->record_count) {
     return 0;
   }
+
   // The reason of an end is the empty text.
   const char *error = csv_reader_error(reader);
   return strcmp(error, text_case->error) == 0 && strcmp(reading.description.text, text_case->expected) == 0;

@@ -277,7 +277,7 @@ static struct table_result read_text(const char *text, const struct csv_table *t
  *   1 when it did; otherwise 0, and what it gave is printed.
  */
 static int is_result(const struct table_result *result, const char *error) {
-  int expected_status = error[0] != '\0';
+  int expected_status = (error[0] != '\0');
   if (result->status == expected_status && strcmp(result->reason, error) == 0) {
     return 1;
   }
@@ -713,6 +713,7 @@ static int check_reason_without_an_end(void) {
   }
   struct csv_table table = city_table;
   table.visit_row = fill_whole_reason;
+
   // The room goes on, so that a missing end is seen, and nothing behind the array is read.
   char reason[CSV_REASON_SIZE + 2] = "";
   reason[CSV_REASON_SIZE] = '?';
@@ -766,7 +767,7 @@ static int check_damaged_copy(const char *text, size_t length, void *context) {
   const struct csv_table table = {.columns = city_note_columns, .column_count = DAMAGED_COLUMN_COUNT, .visit_row = count_wrong_row, .context = &wrong_count};
   struct table_result result = read_stream(stream, &table);
   fclose(stream);
-  int has_reason = result.reason[0] != '\0';
+  int has_reason = (result.reason[0] != '\0');
   return (wrong_count == 0 && result.status == has_reason) ? 0 : 1;
 }
 
