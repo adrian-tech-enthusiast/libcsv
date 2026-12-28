@@ -3,6 +3,7 @@
  * @brief The texts that several tests read, and how a record is described.
  */
 
+#include <num.h>
 #include <stdio.h>
 #include <string.h>
 #include "text_cases.h"
@@ -110,7 +111,7 @@ const size_t damaged_table_length = sizeof(damaged_table) - 1;
  */
 static void append(struct description *description, const char *bytes, size_t length) {
   size_t room = sizeof(description->text) - description->length - 1;
-  size_t copied_length = (length < room) ? length : room;
+  size_t copied_length = num_smaller_size(length, room);
   memcpy(description->text + description->length, bytes, copied_length);
   description->length += copied_length;
   description->text[description->length] = '\0';

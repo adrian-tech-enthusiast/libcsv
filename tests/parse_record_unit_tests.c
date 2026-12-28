@@ -167,7 +167,12 @@ static int check_length(void) {
   struct csv_record *record = csv_parse_record("a,b\nc", 3, NULL, reason);
   int is_as_expected = record != NULL && record->field_count == 2 && record->lengths[1] == 1;
   csv_record_destroy(record);
-  return unit_test_report(SUBJECT, is_as_expected, "nothing after the length is read");
+  int failures = unit_test_report(SUBJECT, is_as_expected, "nothing after the length is read");
+
+  record = csv_parse_record("\xEF\xBB\xBF", 2, NULL, reason);
+  int is_cell = record != NULL && record->field_count == 1 && record->lengths[0] == 2;
+  csv_record_destroy(record);
+  return failures + unit_test_report(SUBJECT, is_cell, "a byte-order mark that goes on after the length is a cell");
 }
 
 /** {@inheritdoc} */

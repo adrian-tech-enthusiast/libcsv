@@ -2,35 +2,10 @@
  * @file write_record.c
  * @brief Write one record, with quotes around the cells that need them.
  */
+#include <stdint.h>
 #include <string.h>
+#include <strutils.h>
 #include "format.h"
-
-/**
- * Tell whether every cell is there.
- *
- * @param const char *const *fields
- *   The cells, field_count of them.
- * @param size_t field_count
- *   The number of cells.
- *
- * @return int
- *   1 when neither the list nor one of its cells is NULL; otherwise 0. A list of no
- *   cells may be NULL.
- */
-static int fields_are_given(const char *const *fields, size_t field_count) {
-  if (field_count == 0) {
-    return 1;
-  }
-  if (fields == NULL) {
-    return 0;
-  }
-  for (size_t i = 0; i < field_count; i++) {
-    if (fields[i] == NULL) {
-      return 0;
-    }
-  }
-  return 1;
-}
 
 /**
  * Tell whether a cell would read back as something else without quotes: RFC 4180,
@@ -46,7 +21,7 @@ static int fields_are_given(const char *const *fields, size_t field_count) {
  */
 static int needs_quotes(const char *field, const struct csv_format *format) {
   // At the start of a file, a reader skips the mark.
-  if (strncmp(field, CSV_BYTE_ORDER_MARK, CSV_BYTE_ORDER_MARK_LENGTH) == 0) {
+  if (st_byte_order_mark_length(field, SIZE_MAX) > 0) {
     return 1;
   }
   const char special_characters[] = {format->delimiter, format->quote, '\r', '\n', '\0'};
@@ -207,7 +182,7 @@ static int write_fields(FILE *stream, const struct csv_format *format, const cha
 /** {@inheritdoc} */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count) {
   // Everything is checked before the first byte is written.
-  if (stream == NULL || !fields_are_given(fields, field_count)) {
+  if (stream == NULL || !st_are_given(fields, field_count)) {
     return 1;
   }
   struct csv_format checked_format;

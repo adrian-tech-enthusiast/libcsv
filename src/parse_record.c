@@ -4,6 +4,7 @@
  */
 #include <stdint.h>
 #include <allocator.h>
+#include <strutils.h>
 #include "format.h"
 #include "parser.h"
 #include "record.h"
@@ -53,7 +54,7 @@ static enum csv_parser_result take_whole_text(struct csv_parser *parser, const c
   if (csv_internal_record_builder_reserve(&parser->builder, length) != 0) {
     return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
-  size_t mark_length = csv_internal_format_mark_length(text, length);
+  size_t mark_length = st_byte_order_mark_length(text, length);
   size_t record_length = length - mark_length;
   size_t used_length = 0;
   enum csv_parser_result result = csv_internal_parser_take(parser, text + mark_length, record_length, &used_length);
