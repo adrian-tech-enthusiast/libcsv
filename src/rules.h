@@ -3,6 +3,7 @@
  * @brief The rules of CSV: where in a record a parser can be, what a byte can mean there, and
  *   what is done with it.
  */
+
 #ifndef RULES_H
 #define RULES_H
 
@@ -46,7 +47,7 @@ enum csv_parser_state {
   /**
    * The number of states.
    */
-  CSV_STATE_COUNT
+  CSV_STATE_COUNT,
 };
 
 /**
@@ -82,7 +83,7 @@ enum csv_byte_kind {
   /**
    * The number of kinds.
    */
-  CSV_KIND_COUNT
+  CSV_KIND_COUNT,
 };
 
 /**
@@ -109,7 +110,7 @@ enum csv_byte_action {
   /**
    * Nothing but go to the next state.
    */
-  CSV_ACTION_SKIP
+  CSV_ACTION_SKIP,
 };
 
 /**

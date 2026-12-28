@@ -3,6 +3,7 @@
  * @brief Take the bytes of a text one after another. rules.c says what a byte does, record.c
  *   keeps it, and the parser tells when a record is complete, or why there is none.
  */
+
 #include <state_machine.h>
 #include "parser.h"
 
@@ -111,6 +112,7 @@ static int apply_action(struct csv_parser *parser, enum csv_byte_action action, 
   if (action == CSV_ACTION_OPEN_QUOTE) {
     parser->quote_line_number = parser->line_number;
   }
+
   // CSV_ACTION_SKIP: the byte only leads to the next state.
   return 0;
 }
@@ -223,6 +225,7 @@ enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser) {
   if (parser->state == CSV_STATE_QUOTED) {
     return csv_internal_parser_refuse(parser, CSV_REFUSAL_OPEN_QUOTE, parser->quote_line_number);
   }
+
   // The last record needs no line break (RFC 4180, section 2, rule 2).
   if (end_last_cell(parser) != 0) {
     return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);

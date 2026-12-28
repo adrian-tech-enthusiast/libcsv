@@ -43,6 +43,7 @@ static struct csv_record* parse_case(const struct text_case *text_case, char rea
   }
   size_t length = copy_case_text(text_case->text, block + 1);
   struct csv_record *record = csv_parse_record(block + 1, length, text_case->format, reason);
+
   // The record doesn't need the text any more.
   allocator_free(block);
   return record;
@@ -88,6 +89,7 @@ static int parses_as_expected(const struct text_case *text_case) {
   if (record == NULL) {
     return 0;
   }
+
   // A text without a record is an empty line: a record with no cells.
   const char *expected = (text_case->record_count == 0) ? "1" : text_case->expected;
   struct description description;

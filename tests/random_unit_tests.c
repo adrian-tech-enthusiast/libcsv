@@ -379,6 +379,7 @@ static int check_records(void) {
     } else {
       failures += unit_test_report(formats[i].subject, 0, "a temporary file can't be made");
     }
+
     // A full disk shows when the records are read back. An error can still come when a
     // file is closed.
     int close_status = close_files(stream, copy);
@@ -461,6 +462,7 @@ static int agrees_with_reader(const struct random_text *text, const struct readi
   start_description(&description);
   describe_record(&description, record);
   csv_record_destroy(record);
+
   // A text without a record is an empty line: a record with no cells.
   const char *expected = (reading->record_count == 0) ? "1" : reading->description.text;
   return is_one_record(reading) && strcmp(description.text, expected) == 0;

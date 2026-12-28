@@ -2,6 +2,7 @@
  * @file parse_record.c
  * @brief Read the one record of a text that is in memory.
  */
+
 #include <stdint.h>
 #include <allocator.h>
 #include <strutils.h>
@@ -31,6 +32,7 @@ static const char* prepare_parser(struct csv_parser *parser, const char *text, c
   if (csv_internal_format_check(format, &checked_format) != 0) {
     return CSV_FORMAT_REASON;
   }
+
   // The text itself is the limit.
   csv_internal_parser_init(parser, &checked_format, SIZE_MAX);
   return NULL;
@@ -88,6 +90,7 @@ static int fill_record(struct csv_record *record, struct csv_parser *parser, con
     csv_internal_parser_clear(parser);
     return 1;
   }
+
   // The caller's record takes over the parser's three blocks.
   *record = parser->builder.record;
   return 0;

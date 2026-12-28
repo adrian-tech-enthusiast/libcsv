@@ -6,6 +6,7 @@
  *   RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files
  *   (2005), section 2. README.md lists where the library differs from its seven rules.
  */
+
 #ifndef CSV_H
 #define CSV_H
 
@@ -111,7 +112,7 @@ enum csv_status {
   /**
    * A refusal; csv_reader_error() says why.
    */
-  CSV_FAILURE
+  CSV_FAILURE,
 };
 
 /**

@@ -3,6 +3,7 @@
  * @brief The rules of CSV as one table: what each kind of byte does in each state. parser.c
  *   looks up here what to do with a byte.
  */
+
 #include "rules.h"
 
 /**

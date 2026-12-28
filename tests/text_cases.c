@@ -153,6 +153,6 @@ void describe_record(struct description *description, const struct csv_record *r
 
 /** {@inheritdoc} */
 int is_same_description(const struct description *first, const struct description *second) {
-  int is_full = first->length + 1 >= sizeof(first->text);
+  int is_full = (first->length + 1 >= sizeof(first->text));
   return is_full == 0 && strcmp(first->text, second->text) == 0;
 }

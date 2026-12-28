@@ -3,6 +3,7 @@
  * @brief A whole text that was read: its records, and how the reading ended.
  */
 
+#include <stdio.h>
 #include "reading.h"
 
 /**
@@ -49,10 +50,11 @@ int is_ended(struct csv_reader *reader, const struct reading *reading) {
   if (status != reading->status || record != NULL) {
     return 0;
   }
+
   // Nowhere to put a record is no mistake any more, because there is none.
   status = csv_read_record(reader, NULL);
   const char *error = csv_reader_error(reader);
-  int has_reason = error[0] != '\0';
-  int is_failure = reading->status == CSV_FAILURE;
+  int has_reason = (error[0] != '\0');
+  int is_failure = (reading->status == CSV_FAILURE);
   return status == reading->status && has_reason == is_failure;
 }

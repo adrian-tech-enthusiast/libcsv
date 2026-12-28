@@ -2,7 +2,9 @@
  * @file reader.c
  * @brief Give an open file to the parser, block after block, and keep the last answer.
  */
+
 #include <stdint.h>
+#include <stdio.h>
 #include <allocator.h>
 #include <num.h>
 #include <strutils.h>
@@ -36,7 +38,7 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits
 static void read_block(struct csv_reader *reader, size_t size) {
   reader->block_length = fread(reader->block, 1, size, reader->stream);
   reader->block_position = 0;
-  reader->is_exhausted = reader->block_length < size;
+  reader->is_exhausted = (reader->block_length < size);
 }
 
 /**
@@ -53,6 +55,7 @@ static void read_first_block(struct csv_reader *reader) {
     reader->is_exhausted = 1;
     return;
   }
+
   // No more than the mark is read, so that it is never cut in two.
   read_block(reader, BYTE_ORDER_MARK_LENGTH);
   reader->block_position = st_byte_order_mark_length(reader->block, reader->block_length);
@@ -186,6 +189,7 @@ static struct csv_reader* allocate_reader(size_t block_size) {
   if (reader == NULL) {
     return NULL;
   }
+
   // The first block holds as many bytes as the byte-order mark has.
   size_t capacity = num_larger_size(block_size, BYTE_ORDER_MARK_LENGTH);
   reader->block = allocator_allocate(capacity, sizeof(char));
@@ -246,6 +250,7 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
   if (reader == NULL) {
     return CSV_FAILURE;
   }
+
   // The end and a failure stay.
   if (reader->status != CSV_RECORD) {
     return reader->status;

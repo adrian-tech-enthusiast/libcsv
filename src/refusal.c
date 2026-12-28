@@ -3,6 +3,7 @@
  * @brief Say why a text is refused, and on which line. Every reason fits into CSV_REASON_SIZE,
  *   which counts the longest one.
  */
+
 #include <stdio.h>
 #include "refusal.h"
 

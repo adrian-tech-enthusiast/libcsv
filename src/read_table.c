@@ -2,6 +2,7 @@
  * @file read_table.c
  * @brief Read a table whose header is known, and give its rows to a visitor.
  */
+
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -179,6 +180,7 @@ static int visit_row(const struct table_reading *reading, const struct csv_recor
   // What an earlier row left there isn't the reason of this one.
   reading->reason[0] = '\0';
   int visitor_status = reading->table->visit_row(row, reading->table->context, reading->reason);
+
   // strncpy() leaves no zero byte when it fills the room.
   reading->reason[CSV_REASON_SIZE - 1] = '\0';
   if (visitor_status == 0) {
