@@ -916,20 +916,47 @@ static int check_long_reasons(void) {
 }
 
 /**
- * Check a header whose names are too long for a reason: each one is cut at a whole character.
+ * 78 letters: of a longer name, a reason shows at most 79 bytes.
+ */
+#define LETTERS_78 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+/**
+ * A name that is too long for a reason.
+ */
+struct long_name {
+
+  /**
+   * The name.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * What the reason shows of it.
+   *
+   * @var const char *shown.
+   */
+  const char *shown;
+};
+
+/**
+ * Check the reason for a header with one long name, where another long one is expected.
+ *
+ * @param const struct long_name *found
+ *   The name in the file.
+ * @param const struct long_name *expected
+ *   The name in the table.
+ * @param const char *name
+ *   What the check is about.
  *
  * @return int
- *   The number of checks that failed.
+ *   0 when the reason shows both as it should, otherwise 1.
  */
-static int check_long_names(void) {
-  // Of each name, 79 bytes have room: the letters, and not a half character behind them.
-  static const char found[] = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
-  static const char expected[] = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+static int check_long_name(const struct long_name *found, const struct long_name *expected, const char *name) {
   char text[CSV_REASON_SIZE];
-  int length = snprintf(text, sizeof(text), "%s\xC3\xA9y\n", found);
-  char column[CSV_REASON_SIZE];
-  (void)snprintf(column, sizeof(column), "%sfg", expected);
-  const char *columns[] = {column};
+  int length = snprintf(text, sizeof(text), "%s\n", found->name);
+  const char *columns[] = {expected->name};
   const struct csv_table table = {.columns = columns, .column_count = 1, .visit_row = ignore_row};
   FILE *stream = unit_test_open_text(text, (size_t)length);
   if (stream == NULL) {
@@ -938,9 +965,24 @@ static int check_long_names(void) {
   struct table_result result = read_stream(stream, &table);
   fclose(stream);
   char expected_reason[CSV_REASON_SIZE];
-  (void)snprintf(expected_reason, sizeof(expected_reason), "line 1: the header field 1 is \"%s\", and \"%s\" is expected", found, expected);
+  (void)snprintf(expected_reason, sizeof(expected_reason), "line 1: the header field 1 is \"%s\", and \"%s\" is expected", found->shown, expected->shown);
   int is_as_expected = is_result(&result, expected_reason);
-  return unit_test_report(SUBJECT, is_as_expected, "long names in a header are cut at a whole character");
+  return unit_test_report(SUBJECT, is_as_expected, name);
+}
+
+/**
+ * Check a header whose names are too long for a reason: each one is cut at a whole character, and
+ * fills its room otherwise.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_long_names(void) {
+  static const struct long_name half_character = {.name = LETTERS_78 "\xC3\xA9y", .shown = LETTERS_78};
+  static const struct long_name letters = {.name = LETTERS_78 "efg", .shown = LETTERS_78 "e"};
+  int failures = check_long_name(&half_character, &letters, "a long name in a header is cut at a whole character");
+  failures += check_long_name(&letters, &half_character, "a long expected name is cut at a whole character");
+  return failures;
 }
 
 /**
