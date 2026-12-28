@@ -314,27 +314,6 @@ static enum allocator_job_result read_small_table(void *context) {
 }
 
 /**
- * Report whether a job has told each time that its memory was missing.
- *
- * @param const struct allocating_job *job
- *   The job.
- * @param const struct allocator_counter_report *report
- *   What the counter has seen.
- * @param const char *way
- *   How the requests failed, for the line of the check.
- *
- * @return int
- *   The number of checks that failed: 0 or 1.
- */
-static int report_failures(const struct allocating_job *job, const struct allocator_counter_report *report, const char *way) {
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_describe(report, job->call_count, text, sizeof(text));
-  char name[MAX_NAME_LENGTH];
-  (void)snprintf(name, sizeof(name), "%s: %s, each one %s", job->name, text, way);  // The room is enough for all of it.
-  return unit_test_report(job->subject, is_right, name);
-}
-
-/**
  * Do a job with too little memory in every way.
  *
  * @param const struct allocating_job *job
@@ -345,12 +324,12 @@ static int report_failures(const struct allocating_job *job, const struct alloca
  */
 static int check_job(const struct allocating_job *job) {
   struct allocator_counter *counter = allocator_counter_of_program();
-  // The last round of each way has enough memory.
-  struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, job->context, job->call_count + 1);
-  int failures = report_failures(job, &report, "alone");
-  report = allocator_counter_fail_from_each(counter, job->run, job->context, job->call_count + 1);
-  failures += report_failures(job, &report, "with all after it");
-  return failures;
+  const struct allocator_counter_job counted_job = {.run = job->run, .context = job->context, .request_count = job->call_count};
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
+  char name[MAX_NAME_LENGTH];
+  (void)snprintf(name, sizeof(name), "%s: %s", job->name, text);  // The room is enough for both.
+  return unit_test_report(job->subject, is_right, name);
 }
 
 /** {@inheritdoc} */
