@@ -27,7 +27,9 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 - **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
 - **A known header:** `csv_read_table()` checks the header name by name, gives your visitor
-  only rows with exactly the header's number of cells, and names the line of any other one.
+  only rows with exactly the header's number of cells, and names the line of each row that is
+  refused, by the library or by you.
+- **A file that was cut off** is refused when you ask for that: its last line has no line break.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Standards and papers
@@ -191,8 +193,8 @@ small table, then reads it back row by row:
 static int print_row(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
   (void)context;
   if (row->lengths[0] == 0) {
-    // The library adds no line to a reason of yours.
-    (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: the city has no name", row->line_number);
+    // The library writes the line in front of it.
+    (void)snprintf(reason, CSV_REASON_SIZE, "the city has no name");
     return 1;
   }
   printf("Line %zu:", row->line_number);
@@ -242,6 +244,10 @@ A row that does not match the header, or a header that is not the one given, end
 with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3`. The table can
 have a limit for its records too, in its field `max_record_size`. Without one, a quote that is
 missing makes the rest of the file one cell in memory.
+
+A file that your own program wrote ends with a line break. When it doesn't, it was cut off, and
+`12.5` in its last cell can be the beginning of `12.57`. With `.needs_last_line_break = 1` in the
+table, such a file is refused: `line 7: the file ends without a line break, so it can be cut off`.
 
 To read one record that is in memory already:
 
@@ -351,6 +357,19 @@ So `csv_read_table()` in `read_table.c` creates a reader, and checks each record
 what each byte does, and lets `record.c` keep it. When the rules have no place for a byte,
 `refusal.c` writes why, and the reading ends. `csv_parse_record()` goes the same way without a
 reader. `csv_write_record()` needs only `format.c`.
+
+## From version 3 to version 4
+
+`csv_read_table()` writes the line in front of the reason that your `visit_row` gives. The compiler
+finds nothing here, so look at each `visit_row`:
+
+| Your reason in version 3 | What `csv_read_table()` gives in version 4 |
+|---|---|
+| `the city has no name` | `line 2: the city has no name` |
+| `line 2: the city has no name` | `line 2: line 2: the city has no name`, so leave the line out |
+
+A reason has room for 255 bytes with its line. A longer one is cut, and ends with a whole character
+of UTF-8. The room of the caller is written once, at the end: your function gets a room of its own.
 
 ## From version 2 to version 3
 

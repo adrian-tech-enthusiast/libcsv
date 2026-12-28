@@ -157,6 +157,60 @@ struct table_result {
 };
 
 /**
+ * A table that asks for the line break of its last line.
+ */
+struct ending_case {
+
+  /**
+   * How the file ends.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The text of the file.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * How many rows visit_row gets.
+   *
+   * @var size_t call_count.
+   */
+  size_t call_count;
+
+  /**
+   * The reason of the refusal; empty when the table is read to its end.
+   *
+   * @var const char *error.
+   */
+  const char *error;
+};
+
+/**
+ * A long reason: some letters, and then one character again and again.
+ */
+struct long_reason {
+
+  /**
+   * The character, in UTF-8.
+   *
+   * @var const char *character.
+   */
+  const char *character;
+
+  /**
+   * How many letters x stand before the first one.
+   *
+   * @var size_t letter_count.
+   */
+  size_t letter_count;
+};
+
+/**
  * The names of the header of most tables.
  */
 static const char *const city_columns[] = {"city", "country"};
@@ -213,6 +267,21 @@ static const struct table_case table_cases[] = {
   {"a quote that never closes in a row", "city,country\n\"Quito,Ecuador\n", city_columns, 2, "", "line 2: the quote that opens here never closes"},
   {"a quote that never closes in the header", "\"city,country\n", city_columns, 2, "", "line 1: the quote that opens here never closes"},
   {"a zero byte in a row", "city,country\nQui@to,Ecuador\n", city_columns, 2, "", "line 2: it holds a zero byte"},
+};
+
+/**
+ * The ways a file can end, when the table asks for the last line break.
+ */
+static const struct ending_case ending_cases[] = {
+  {"a last line with its line break", "city,country\nQuito,Ecuador\nLima,Peru\n", 2, ""},
+  {"a last line with a CRLF", "city,country\r\nQuito,Ecuador\r\n", 1, ""},
+  {"a last line without a line break", "city,country\nQuito,Ecuador\nLima,Peru", 1, "line 3: the file ends without a line break, so it can be cut off"},
+  {"a last line with a CR alone", "city,country\r\nQuito,Ecuador\r", 0, "line 2: the file ends without a line break, so it can be cut off"},
+  {"a last line that lost a cell too", "city,country\nQuito,Ecuador\nLima", 1, "line 3: the file ends without a line break, so it can be cut off"},
+  {"a header without a line break", "city,country", 0, "line 1: the file ends without a line break, so it can be cut off"},
+  {"a header that lost a cell too", "city", 0, "line 1: the file ends without a line break, so it can be cut off"},
+  {"a last cell with a line break inside, and none behind it", "city,country\nQuito,\"Ecua\ndor\"", 0, "line 2: the file ends without a line break, so it can be cut off"},
+  {"no byte at all", "", 0, "line 1: the file has no header"},
 };
 
 /**
@@ -450,6 +519,29 @@ static int fill_whole_reason(const struct csv_record *row, void *context, char r
 }
 
 /**
+ * Refuse a row with a reason that snprintf() cuts, in the middle of a character too.
+ *
+ * @param const struct csv_record *row
+ *   The row, unused.
+ * @param void *context
+ *   The struct long_reason.
+ * @param char reason[CSV_REASON_SIZE]
+ *   Receives the reason.
+ *
+ * @return int
+ *   1 always.
+ */
+static int refuse_at_length(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
+  (void)row;
+  const struct long_reason *long_reason = context;
+  size_t size = strlen(long_reason->character);
+  for (size_t i = 0; i < CSV_REASON_SIZE - 1; i++) {
+    reason[i] = (i < long_reason->letter_count) ? 'x' : long_reason->character[(i - long_reason->letter_count) % size];
+  }
+  return 1;
+}
+
+/**
  * Take a row of the damaged table, when it has the right number of cells.
  *
  * @param const struct csv_record *row
@@ -489,10 +581,10 @@ static const struct refused_table refused_tables[] = {
  * The functions that don't take every row. The table has three rows, in the lines 2 to 4.
  */
 static const struct visitor_case visitor_cases[] = {
-  {"the visitor refuses the first row", refuse_row, 1, "the visitor refuses this row"},
+  {"the visitor refuses the first row", refuse_row, 1, "line 2: the visitor refuses this row"},
   {"the visitor refuses without a reason", refuse_row_quietly, 1, "line 2: the visitor refused the row"},
   {"the visitor refuses with -1", refuse_row_with_minus_one, 1, "line 2: the visitor refused the row"},
-  {"the visitor refuses the second row", refuse_second_row, 2, "the second row is refused"},
+  {"the visitor refuses the second row", refuse_second_row, 2, "line 3: the second row is refused"},
   {"a reason written by an accepting visitor does not survive", take_row_with_a_reason, 3, ""},
 };
 
@@ -724,6 +816,96 @@ static int check_reason_without_an_end(void) {
 }
 
 /**
+ * Check one long reason: its line stands in front, and only whole characters are left.
+ *
+ * @param struct long_reason *long_reason
+ *   The reason.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_long_reason(struct long_reason *long_reason) {
+  static const char line[] = "line 2: ";
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = refuse_at_length, .context = long_reason};
+  struct table_result result = read_text("city,country\nQuito,Ecuador\n", &table);
+  size_t size = strlen(long_reason->character);
+  size_t line_length = strlen(line);
+  size_t start_length = line_length + long_reason->letter_count;
+  size_t character_count = (CSV_REASON_SIZE - 1 - start_length) / size;
+  char expected[CSV_REASON_SIZE] = "";
+  memcpy(expected, line, line_length);
+  memset(expected + line_length, 'x', long_reason->letter_count);
+  for (size_t i = 0; i < character_count; i++) {
+    memcpy(expected + start_length + (i * size), long_reason->character, size);
+  }
+  int is_as_expected = is_result(&result, expected);
+  char name[150];
+  (void)snprintf(name, sizeof(name), "a long reason with characters of %zu bytes after %zu letters ends with a whole one", size, long_reason->letter_count);
+  return unit_test_report(SUBJECT, is_as_expected, name);
+}
+
+/**
+ * Check long reasons with characters of 1 to 4 bytes, cut at each place inside them.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_long_reasons(void) {
+  static const char *const characters[] = {"a", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80"};
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(characters) / sizeof(characters[0]); i++) {
+    for (size_t letter_count = 0; letter_count < 4; letter_count++) {
+      struct long_reason long_reason = {.character = characters[i], .letter_count = letter_count};
+      failures += check_long_reason(&long_reason);
+    }
+  }
+  return failures;
+}
+
+/**
+ * Check a table that asks for the line break of its last line.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_endings(void) {
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(ending_cases) / sizeof(ending_cases[0]); i++) {
+    size_t call_count = 0;
+    const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = take_row_with_a_reason, .context = &call_count, .needs_last_line_break = 1};
+    struct table_result result = read_text(ending_cases[i].text, &table);
+    int is_as_expected = is_result(&result, ending_cases[i].error) && call_count == ending_cases[i].call_count;
+    failures += unit_test_report(SUBJECT, is_as_expected, ending_cases[i].name);
+  }
+  return failures;
+}
+
+/**
+ * Cut a table off at each of its bytes: only a copy that ends with a line is taken.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_cut_tables(void) {
+  static const char text[] = "city,country\nQuito,Ecuador\nLima,Peru\n";
+  int wrong_count = 0;
+  size_t line_count = 0;
+  for (size_t length = 1; length < sizeof(text); length++) {
+    char copy[sizeof(text)] = "";
+    memcpy(copy, text, length);
+    int is_whole = (text[length - 1] == '\n');
+    line_count += (is_whole != 0) ? 1 : 0;
+    size_t call_count = 0;
+    const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = take_row_with_a_reason, .context = &call_count, .needs_last_line_break = 1};
+    struct table_result result = read_text(copy, &table);
+    int is_taken = (result.status == 0);
+    size_t expected_count = (line_count == 0) ? 0 : line_count - 1;
+    wrong_count += (is_taken == is_whole && call_count == expected_count) ? 0 : 1;
+  }
+  return unit_test_report(SUBJECT, wrong_count == 0, "a table cut off at any byte is refused, unless a line ends there");
+}
+
+/**
  * Read a table without a context, and use its file afterwards.
  *
  * @return int
@@ -780,6 +962,9 @@ int run_read_table_unit_tests(void) {
   failures += check_missing_limit();
   failures += check_old_error();
   failures += check_reason_without_an_end();
+  failures += check_long_reasons();
+  failures += check_endings();
+  failures += check_cut_tables();
   failures += check_file_after_the_table();
   failures += unit_test_damaged_texts("every damaged copy of a table, read as a table", damaged_table, damaged_table_length, check_damaged_copy, NULL);
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

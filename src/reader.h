@@ -72,6 +72,13 @@ struct csv_reader {
   struct csv_parser parser;
 
   /**
+   * 1 once the end of the file ended a record, and no line break did; otherwise 0.
+   *
+   * @var int has_open_line.
+   */
+  int has_open_line;
+
+  /**
    * The last answer. CSV_END and CSV_FAILURE stay.
    *
    * @var enum csv_status status.
@@ -85,6 +92,18 @@ struct csv_reader {
    */
   char error[CSV_REASON_SIZE];
 };
+
+/**
+ * Tell whether the line of the last record has no line break behind it, because the file ends
+ * there.
+ *
+ * @param const struct csv_reader *reader
+ *   The reader. Its last call gave a record.
+ *
+ * @return int
+ *   1 when the line break is missing, otherwise 0.
+ */
+int csv_internal_reader_has_open_line(const struct csv_reader *reader);
 
 /**
  * Create a reader that reads blocks of a given size.

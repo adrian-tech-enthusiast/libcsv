@@ -1,10 +1,11 @@
 /**
  * @file refusal.c
- * @brief Say why a text is refused, and on which line. Every reason fits into CSV_REASON_SIZE,
- *   which counts the longest one.
+ * @brief Say why a text is refused, and on which line. Every reason of the library fits into
+ *   CSV_REASON_SIZE. Only one that a program wrote can be too long.
  */
 
 #include <stdio.h>
+#include <strutils.h>
 #include "refusal.h"
 
 /** {@inheritdoc} */
@@ -46,8 +47,8 @@ void csv_internal_refusal_write(const struct csv_refusal *refusal, char reason[C
 
 /** {@inheritdoc} */
 void csv_internal_write_line_reason(size_t line_number, const char *text, char reason[CSV_REASON_SIZE]) {
-  // It fits, because the text is a short one of the library.
-  (void)snprintf(reason, CSV_REASON_SIZE, "line %zu: %s", line_number, text);
+  int length = snprintf(reason, CSV_REASON_SIZE, "line %zu: %s", line_number, text);
+  (void)st_end_cut_text(reason, CSV_REASON_SIZE, length); // A reason that was cut still says enough.
 }
 
 /** {@inheritdoc} */

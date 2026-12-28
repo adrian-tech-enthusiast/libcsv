@@ -9,6 +9,7 @@
 #include <string.h>
 #include <strutils.h>
 #include "format.h"
+#include "reader.h"
 #include "refusal.h"
 
 /**
@@ -119,6 +120,25 @@ static int refuse_as_reader(const struct table_reading *reading) {
 }
 
 /**
+ * Check that a record's line has its line break, when the table asks for it.
+ *
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason when the line break is missing.
+ * @param const struct csv_record *record
+ *   The record that the reader gave last.
+ *
+ * @return int
+ *   0 when nothing is missing; otherwise 1.
+ */
+static int check_line_break(const struct table_reading *reading, const struct csv_record *record) {
+  if (reading->table->needs_last_line_break == 0 || !csv_internal_reader_has_open_line(reading->reader)) {
+    return 0;
+  }
+  csv_internal_write_line_reason(record->line_number, "the file ends without a line break, so it can be cut off", reading->reason);
+  return 1;
+}
+
+/**
  * Check that the header holds the expected names in their order.
  *
  * @param const struct table_reading *reading
@@ -177,18 +197,16 @@ static int check_row(const struct table_reading *reading, const struct csv_recor
  *   0 when the visitor accepts the row; otherwise 1.
  */
 static int visit_row(const struct table_reading *reading, const struct csv_record *row) {
-  // What an earlier row left there isn't the reason of this one.
-  reading->reason[0] = '\0';
-  int visitor_status = reading->table->visit_row(row, reading->table->context, reading->reason);
-
-  // strncpy() leaves no zero byte when it fills the room.
-  reading->reason[CSV_REASON_SIZE - 1] = '\0';
+  char visitor_reason[CSV_REASON_SIZE] = "";
+  int visitor_status = reading->table->visit_row(row, reading->table->context, visitor_reason);
   if (visitor_status == 0) {
     return 0;
   }
-  if (reading->reason[0] == '\0') {
-    csv_internal_write_line_reason(row->line_number, "the visitor refused the row", reading->reason);
-  }
+
+  // strncpy() leaves no zero byte when it fills the room.
+  visitor_reason[CSV_REASON_SIZE - 1] = '\0';
+  const char *text = (visitor_reason[0] == '\0') ? "the visitor refused the row" : visitor_reason;
+  csv_internal_write_line_reason(row->line_number, text, reading->reason);
   return 1;
 }
 
@@ -210,6 +228,9 @@ static int read_header(const struct table_reading *reading) {
   if (status == CSV_FAILURE) {
     return refuse_as_reader(reading);
   }
+  if (check_line_break(reading, header) != 0) {
+    return 1;
+  }
   return check_header(reading, header);
 }
 
@@ -227,7 +248,7 @@ static int read_rows(const struct table_reading *reading) {
   const struct csv_record *row = NULL;
   enum csv_status status = csv_read_record(reading->reader, &row);
   while (status == CSV_RECORD) {
-    if (check_row(reading, row) != 0 || visit_row(reading, row) != 0) {
+    if (check_line_break(reading, row) != 0 || check_row(reading, row) != 0 || visit_row(reading, row) != 0) {
       return 1;
     }
     status = csv_read_record(reading->reader, &row);

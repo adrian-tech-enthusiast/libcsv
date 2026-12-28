@@ -115,9 +115,9 @@ void csv_internal_refusal_write(const struct csv_refusal *refusal, char reason[C
  * @param size_t line_number
  *   The line.
  * @param const char *text
- *   What is wrong there: a short text of the library.
+ *   What is wrong there: a short text of the library, or what a program wrote.
  * @param char reason[CSV_REASON_SIZE]
- *   Receives both.
+ *   Receives both. What has no room is left out, and the end is a whole character of UTF-8.
  */
 void csv_internal_write_line_reason(size_t line_number, const char *text, char reason[CSV_REASON_SIZE]);
 
