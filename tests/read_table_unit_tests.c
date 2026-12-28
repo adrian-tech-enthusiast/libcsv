@@ -256,8 +256,13 @@ static const struct table_case table_cases[] = {
   {"a quoted row field", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", ""},
   {"an empty field in a row", "city,country\n,Peru\n", city_columns, 2, "2[][Peru]", ""},
   {"one column", "name\nAda\nGrace\n", name_columns, 1, "2[Ada] 3[Grace]", ""},
-  {"a header field that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is not the expected name"},
-  {"the second header field is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 2 is not the expected name"},
+  {"a header field that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"City\", and \"city\" is expected"},
+  {"the second header field is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 2 is \"land\", and \"country\" is expected"},
+  {"a header field that only begins with its name", "cityX,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"cityX\", and \"city\" is expected"},
+  {"a header field that is only the beginning of its name", "cit,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"cit\", and \"city\" is expected"},
+  {"an empty header field", ",country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"\", and \"city\" is expected"},
+  {"a header field with a space behind its name", "city ,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"city \", and \"city\" is expected"},
+  {"a header field with a line break", "\"ci\nty\",country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"ci ty\", and \"city\" is expected"},
   {"an empty header line", "\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header has 0 fields, and 2 are expected"},
   {"a header with too many fields", "city,country,note\nQuito,Ecuador,high\n", city_columns, 2, "", "line 1: the header has 3 fields, and 2 are expected"},
   {"a row with too few fields", "city,country,note\nQuito,Ecuador\n", city_note_columns, 3, "", "line 2: it has 2 fields, and the header has 3"},
@@ -499,6 +504,20 @@ static int take_row_with_a_reason(const struct csv_record *row, void *context, c
 }
 
 /**
+ * Give one byte of the long field. The letters come again after 26 bytes, which divides no size
+ * of a block, so a piece that is lost or stands in the wrong place is seen.
+ *
+ * @param size_t index
+ *   Which byte, from 0.
+ *
+ * @return char
+ *   The byte.
+ */
+static char make_long_byte(size_t index) {
+  return (char)('a' + (int)(index % 26));
+}
+
+/**
  * Refuse a row with a reason that fills the whole room, and has no zero byte.
  *
  * @param const struct csv_record *row
@@ -539,6 +558,34 @@ static int refuse_at_length(const struct csv_record *row, void *context, char re
     reason[i] = (i < long_reason->letter_count) ? 'x' : long_reason->character[(i - long_reason->letter_count) % size];
   }
   return 1;
+}
+
+/**
+ * Compare the row of the long table with what was written.
+ *
+ * @param const struct csv_record *row
+ *   The row.
+ * @param void *context
+ *   The number of rows that came back as they were, an int.
+ * @param char reason[CSV_REASON_SIZE]
+ *   The reason, unused.
+ *
+ * @return int
+ *   0 always.
+ */
+static int count_long_row(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
+  (void)reason;
+  if (row->lengths[0] != LONG_FIELD_LENGTH || strcmp(row->fields[1], "Ecuador") != 0) {
+    return 0;
+  }
+  for (size_t i = 0; i < LONG_FIELD_LENGTH; i++) {
+    if (row->fields[0][i] != make_long_byte(i)) {
+      return 0;
+    }
+  }
+  int *right_count = context;
+  (*right_count)++;
+  return 0;
 }
 
 /**
@@ -748,15 +795,16 @@ static int check_limits(void) {
  */
 static int write_long_table(FILE *stream) {
   fputs("city,country\n", stream);
-  for (int i = 0; i < LONG_FIELD_LENGTH; i++) {
-    fputc('x', stream);
+  for (size_t i = 0; i < LONG_FIELD_LENGTH; i++) {
+    char byte = make_long_byte(i);
+    fputc(byte, stream);
   }
   fputs(",Ecuador\n", stream);
   return fseek(stream, 0, SEEK_SET);
 }
 
 /**
- * Check that a table without a limit takes a row of any size.
+ * Check that a table without a limit takes a row of any size, and gives each of its bytes.
  *
  * @return int
  *   The number of checks that failed: 0 or 1.
@@ -767,9 +815,11 @@ static int check_missing_limit(void) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
   int write_status = write_long_table(stream);
-  struct table_result result = read_stream(stream, &city_table);
+  int right_count = 0;
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = count_long_row, .context = &right_count};
+  struct table_result result = read_stream(stream, &table);
   fclose(stream);
-  int is_as_expected = write_status == 0 && is_result(&result, "");
+  int is_as_expected = write_status == 0 && right_count == 1 && is_result(&result, "");
   return unit_test_report(SUBJECT, is_as_expected, "without a limit, a field of 1,000,000 bytes is read");
 }
 
@@ -794,6 +844,9 @@ static int check_old_error(void) {
 
 /**
  * Check that a reason ends in its room, also when the visitor left no zero byte.
+ *
+ * Only the sanitizers and Valgrind can see that its end is missing. Without them the text is
+ * cut to the same length, whatever stands behind the visitor's room.
  *
  * @return int
  *   The number of checks that failed.
@@ -860,6 +913,34 @@ static int check_long_reasons(void) {
     }
   }
   return failures;
+}
+
+/**
+ * Check a header whose names are too long for a reason: each one is cut at a whole character.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_long_names(void) {
+  // Of each name, 79 bytes have room: the letters, and not a half character behind them.
+  static const char found[] = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+  static const char expected[] = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  char text[CSV_REASON_SIZE];
+  int length = snprintf(text, sizeof(text), "%s\xC3\xA9y\n", found);
+  char column[CSV_REASON_SIZE];
+  (void)snprintf(column, sizeof(column), "%sfg", expected);
+  const char *columns[] = {column};
+  const struct csv_table table = {.columns = columns, .column_count = 1, .visit_row = ignore_row};
+  FILE *stream = unit_test_open_text(text, (size_t)length);
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+  }
+  struct table_result result = read_stream(stream, &table);
+  fclose(stream);
+  char expected_reason[CSV_REASON_SIZE];
+  (void)snprintf(expected_reason, sizeof(expected_reason), "line 1: the header field 1 is \"%s\", and \"%s\" is expected", found, expected);
+  int is_as_expected = is_result(&result, expected_reason);
+  return unit_test_report(SUBJECT, is_as_expected, "long names in a header are cut at a whole character");
 }
 
 /**
@@ -963,6 +1044,7 @@ int run_read_table_unit_tests(void) {
   failures += check_old_error();
   failures += check_reason_without_an_end();
   failures += check_long_reasons();
+  failures += check_long_names();
   failures += check_endings();
   failures += check_cut_tables();
   failures += check_file_after_the_table();

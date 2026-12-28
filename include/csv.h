@@ -14,9 +14,14 @@
 #include <stdio.h>
 
 /**
- * The room for the reason of a refusal, with its closing zero byte. The longest reason
- * that the library writes, with three numbers of 20 digits, takes 108 bytes. The rest is
- * for the reasons of a program's own csv_visit_row_function.
+ * The room for a reason, with its closing zero byte.
+ *
+ * A refusal is the answer that something can't be taken: an argument, a text, a file or a
+ * row. Its reason is the sentence that says why. A function writes it into a room of this
+ * size, and a reader keeps the one of its own refusal for csv_reader_error().
+ *
+ * The longest reason of the library, about a name in a header, takes 249 bytes. One of a
+ * program's own csv_visit_row_function can be longer, and is cut.
  */
 #define CSV_REASON_SIZE 256
 
@@ -79,8 +84,8 @@ struct csv_record {
   size_t field_count;
 
   /**
-   * The line that the record starts on, from 1. A line break inside a quoted
-   * field counts as a line too.
+   * The line that the record starts on, from 1. Lines are counted by their LF, also by
+   * one inside a quoted field. A CR alone in a quoted field is no line.
    *
    * @var size_t line_number.
    */
@@ -110,7 +115,7 @@ enum csv_status {
   CSV_END,
 
   /**
-   * A refusal; csv_reader_error() says why.
+   * A refusal; csv_reader_error() gives its reason.
    */
   CSV_FAILURE,
 };
@@ -147,6 +152,7 @@ struct csv_reader;
  *   0 when the stream has taken the record. Whether it is on the disk, only fflush()
  *   or fclose() can tell. 1 when a write fails; also 1, with nothing written, when an
  *   argument or a field is NULL, the format is refused, or the stream has an error.
+ *   ferror() tells them apart: it gives 0 when an argument, a field or the format is wrong.
  */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count);
 
@@ -167,9 +173,10 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
  *   The most bytes a record may take in the file, its quotes and delimiters
- *   included and the line break after it not; at least 1. In memory, it can take much
- *   more: each field has a pointer and a length of its own, so a record of delimiters
- *   alone takes 17 times its size or more where these have 8 bytes.
+ *   included and the line break after it not. In memory, it can take much more: each
+ *   field has a pointer and a length of its own, so a record of delimiters alone takes 17
+ *   times its size or more where these have 8 bytes. 0 is no limit. Then one quote that
+ *   is missing makes the rest of the file one field in memory.
  *
  * @return struct csv_reader*
  *   The reader, which csv_reader_destroy() frees; NULL when an argument is
@@ -184,12 +191,8 @@ struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *form
  * that ends with an LF alone, records of different lengths, and a quote inside a
  * field without quotes, which is text.
  *
- * The last record needs no line break (rule 2), and nothing tells the caller that it is
- * missing. Such a file can be complete, or its writer has stopped in the middle: then 12.5
- * can be the beginning of 12.57. The reader can't know which of the two it is.
- * csv_write_record() ends each record with an LF, so a caller who knows that it wrote the
- * file can look at the last byte. Before more records are added, that line has to end:
- * file_extend() of libfile does it.
+ * The last record needs no line break (rule 2). csv_reader_has_open_line() tells whether it
+ * is missing.
  *
  * After CSV_END or CSV_FAILURE, every later call gives the same answer. A NULL
  * record_out is a failure like any other.
@@ -206,7 +209,24 @@ struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *form
 enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_record **record_out);
 
 /**
- * Tell why the reader refused the file.
+ * Tell whether the line of the last record ends with the file, and not with a line break.
+ *
+ * Such a file can be complete, or its writer has stopped in the middle: then 12.5 can be
+ * the beginning of 12.57. The reader can't know which of the two it is. csv_write_record()
+ * ends each record with an LF, so in a file that it wrote, the last line was cut off. Before
+ * more records are added, that line has to end: file_extend() of libfile does it.
+ *
+ * @param const struct csv_reader *reader
+ *   The reader.
+ *
+ * @return int
+ *   1 as soon as the reader has given that record, and also after CSV_END. A CR alone
+ *   behind it is no line break. 0 before that, for any other file, and for NULL.
+ */
+int csv_reader_has_open_line(const struct csv_reader *reader);
+
+/**
+ * Give the reason why the reader refused the file.
  *
  * @param const struct csv_reader *reader
  *   The reader.
@@ -326,8 +346,7 @@ struct csv_table {
 
   /**
    * The most bytes a record may take, as for csv_reader_create(). It may be left out: 0
-   * is no limit. Then one quote that is missing makes the rest of the file one field in
-   * memory.
+   * is no limit.
    *
    * @var size_t max_record_size.
    */
@@ -354,7 +373,7 @@ struct csv_table {
  *
  * The last line needs no line break, unless the table asks for it, and visit_row isn't told
  * that it is missing. Its last field can be complete or only a beginning, as
- * csv_read_record() says.
+ * csv_reader_has_open_line() says.
  *
  * @param FILE *stream
  *   The file, as for csv_reader_create(). The caller opens and closes it, and doesn't
@@ -364,8 +383,9 @@ struct csv_table {
  * @param char reason[CSV_REASON_SIZE]
  *   Receives the reason of a refusal: the reader's own, a header or a row that is wrong,
  *   or what visit_row wrote. Each one about a record begins with its line. One that is too
- *   long for the room is cut, and ends with a whole character of UTF-8. It holds the empty
- *   text on success.
+ *   long for the room is cut, and ends with a whole character of UTF-8. A wrong name in the
+ *   header stands there beside the expected one: up to 79 bytes of each, with a space for
+ *   each control character. It holds the empty text on success.
  *
  * @return int
  *   0 on success, including a header with no rows. 1 when an argument is refused, the

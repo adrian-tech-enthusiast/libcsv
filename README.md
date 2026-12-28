@@ -29,7 +29,8 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 - **A known header:** `csv_read_table()` checks the header name by name, gives your visitor
   only rows with exactly the header's number of fields, and names the line of each row that is
   refused, by the library or by you.
-- **A file that was cut off** is refused when you ask for that: its last line has no line break.
+- **A last line that was cut off:** `csv_reader_has_open_line()` says when it has no line break, and
+  `csv_read_table()` refuses such a file when you ask for that.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Standards and papers
@@ -49,9 +50,11 @@ This library differs from its section 2 in these points:
   it has. An empty line is a record without fields, not one with an empty field. `csv_read_table()`
   refuses a row whose number of fields isn't that of the header.
 - **A quote inside a field without quotes (rule 5)** is read as text. `csv_write_record()` never
-  writes one: it quotes the field.
+  writes one: it quotes the field. A quote after a blank opens nothing either, so `a, "b,c"` has
+  three fields: `a`, ` "b` and `c"`.
 - **More than the RFC has:** another delimiter or quote, any byte but zero in a field, and a UTF-8
-  byte-order mark at the start of a file, which is dropped.
+  byte-order mark at the start of a file, which is dropped. `csv_write_record()` quotes a field that
+  starts with this mark, so that it stays.
 
 ## Requirements
 
@@ -60,7 +63,7 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | Library | Version | What it does here |
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | finds the byte-order mark, and tells whether each text is there |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libcsv doesn't need it:
@@ -159,14 +162,9 @@ Error: line 5: the quote that opens here never closes.
 - **An empty line is a record with no fields.** Rows may have different lengths: how many fields a
   row must have is your program's rule.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
-  a record can take much more, because each field has a pointer and a length. Pass `SIZE_MAX` for no
-  limit.
-- **A last line without a line break** is a record too, and nothing tells your program that the
-  line break is missing. Such a file can be complete, or its writer has stopped in the middle: then
-  `12.5` can be the beginning of `12.57`. The reader can't know which of the two it is.
-  `csv_write_record()` ends each record with an LF, so when you know that it wrote the file, look at
-  the last byte. Before your program adds records, that line has to end: `file_extend()` of
-  [libfile](https://github.com/adrian-tech-enthusiast/libfile) does it.
+  a record can take much more, because each field has a pointer and a length. Pass 0 for no limit.
+- **A last line without a line break** is a record too, and `csv_reader_has_open_line()` says so,
+  because the file can be cut off there: `12.5` can be the beginning of `12.57`.
 - **From a pipe that stays open,** a record comes only when a whole block of the file is there, or
   its end. A program that waits for an answer through one can wait for ever.
 
@@ -243,10 +241,11 @@ It prints:
 Line 2: [Quito] [Ecuador]
 ```
 
-A row that does not match the header, or a header that is not the one given, ends the reading
-with a reason in `reason`, such as `line 3: it has 2 fields, and the header has 3`. The table can
-have a limit for its records too, in its `max_record_size`. Without one, a quote that is
-missing makes the rest of the file one field in memory.
+A row that does not match the header, or a header that is not the one given, ends the reading with a
+reason in `reason`, such as `line 3: it has 2 fields, and the header has 3` or
+`line 1: the header field 2 is "land", and "country" is expected`. The table can have a limit for
+its records too, in its `max_record_size`. Without one, a quote that is missing makes the rest of
+the file one field in memory.
 
 A file that your own program wrote ends with a line break. When it doesn't, it was cut off, and
 `12.5` in its last field can be the beginning of `12.57`. With `.needs_last_line_break = 1` in the
@@ -335,6 +334,7 @@ Each function is described in [`include/csv.h`](include/csv.h):
 |---|---|
 | `csv_reader_create()`, `csv_reader_destroy()` | make a reader over an open file, and free it |
 | `csv_read_record()` | gives the next record of the file |
+| `csv_reader_has_open_line()` | tells whether the last line has no line break |
 | `csv_reader_error()` | says why the file was refused, and on which line |
 | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | `csv_write_record()` | writes one record, and ends its line |

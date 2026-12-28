@@ -114,12 +114,15 @@ extern const size_t damaged_table_length;
  * @param const char *text
  *   The text, where a @ stands for a zero byte.
  * @param char *copy
- *   Receives the bytes; MAX_TEXT_LENGTH of them fit.
+ *   Receives the bytes.
+ * @param size_t size
+ *   The number of bytes that fit there.
  *
  * @return size_t
- *   The number of bytes.
+ *   The number of bytes of the whole text. When it is above size, the copy lacks the rest, and
+ *   the caller can't use it.
  */
-size_t copy_case_text(const char *text, char *copy);
+size_t copy_case_text(const char *text, char *copy, size_t size);
 
 /**
  * Start an empty description.

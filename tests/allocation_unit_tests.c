@@ -334,6 +334,35 @@ static int check_job(const struct allocating_job *job) {
   return unit_test_report(job->subject, is_right, name);
 }
 
+/**
+ * Let the memory be missing on the second line of a record. The reason names this line, and not
+ * the one where the record starts.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_line_of_missing_memory(void) {
+  FILE *stream = open_text("\"\nb\"\n");
+  if (stream == NULL) {
+    return unit_test_report("csv_read_record()", 0, "a temporary file can't be made");
+  }
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+
+  // The first request is for the text, on line 1. The second one is for the fields, behind the
+  // closing quote.
+  struct allocator_counter *counter = allocator_counter_of_program();
+  allocator_counter_fail_once(counter, 2);
+  const struct csv_record *record = NULL;
+  enum csv_status status = csv_read_record(reader, &record);
+  allocator_counter_fail_once(counter, 0);
+  int failures = unit_test_report("csv_read_record()", status == CSV_FAILURE, "memory is missing on the second line of a record");
+  const char *error = csv_reader_error(reader);
+  failures += unit_test_text("the reason when memory is missing on the second line of a record", error, "line 2: there is no memory left for the record");
+  csv_reader_destroy(reader);
+  fclose(stream);
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   char large_text[LARGE_TEXT_LENGTH];
@@ -371,7 +400,7 @@ int run_allocation_unit_tests(void) {
     {"csv_read_record()", "a large record", read_file, &large_fields, 14},
     {"csv_read_table()", "one row", read_small_table, NULL, 5},
   };
-  int failures = 0;
+  int failures = check_line_of_missing_memory();
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
     failures += check_job(&jobs[i]);
   }

@@ -52,6 +52,7 @@ const struct text_case text_cases[] = {
   {"a quoted field before a CR at the end", NULL, "\"a\"\r", 1, "1[a]", ""},
   {"quotes in a field without quotes", NULL, "5\" disk,b\"\"\n", 1, "1[5\" disk][b\"\"]", ""},
   {"a quote after a space", NULL, " \"a\",b\n", 1, "1[ \"a\"][b]", ""},
+  {"a delimiter in quotes after a space", NULL, "a, \"b,c\"\n", 1, "1[a][ \"b][c\"]", ""},
 
   {"spaces, which are kept", NULL, " a , b c ,\t\n", 1, "1[ a ][ b c ][\t]", ""},
   {"letters above 127", NULL, "caf\xC3\xA9,\"\xE2\x82\xAC\"\n", 1, "1[caf\xC3\xA9][\xE2\x82\xAC]", ""},
@@ -84,6 +85,7 @@ const struct text_case text_cases[] = {
   {"text after a closing quote", NULL, "a\n\"b\"c\nd\n", 1, "1[a]", "line 2: there is text after a closing quote"},
   {"a space after a closing quote", NULL, "\"a\n\" ,b\n", 0, "", "line 2: there is text after a closing quote"},
   {"a CR before a letter", NULL, "a\nb\rc\nd\n", 1, "1[a]", "line 2: a CR has no LF after it"},
+  {"a CR before a letter, on the second line of a record", NULL, "\"a\nb\"\rc\n", 0, "", "line 2: a CR has no LF after it"},
   {"two CRs before an LF", NULL, "a\r\r\n", 0, "", "line 1: a CR has no LF after it"},
   {"a CR before a delimiter", NULL, "a\r,\n", 0, "", "line 1: a CR has no LF after it"},
   {"a CR before a quote", NULL, "a\r\"\n", 0, "", "line 1: a CR has no LF after it"},
@@ -118,11 +120,11 @@ static void append(struct description *description, const char *bytes, size_t le
 }
 
 /** {@inheritdoc} */
-size_t copy_case_text(const char *text, char *copy) {
-  size_t length = 0;
-  while (text[length] != '\0' && length < MAX_TEXT_LENGTH) {
-    copy[length] = (text[length] == '@') ? '\0' : text[length];
-    length++;
+size_t copy_case_text(const char *text, char *copy, size_t size) {
+  size_t length = strlen(text);
+  size_t copied_length = num_smaller_size(length, size);
+  for (size_t i = 0; i < copied_length; i++) {
+    copy[i] = (text[i] == '@') ? '\0' : text[i];
   }
   return length;
 }

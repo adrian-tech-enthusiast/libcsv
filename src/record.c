@@ -23,7 +23,7 @@
  *   0 on success; 1 when there is no memory left.
  */
 static int make_room_for_byte(struct csv_record_builder *builder) {
-  // A call of the allocator for each byte would take 1.6 times as long.
+  // allocator_make_room() asks this too. Asked here, most bytes need no call of it.
   if (builder->text_length < builder->text_capacity) {
     return 0;
   }
@@ -45,7 +45,7 @@ static int make_room_for_byte(struct csv_record_builder *builder) {
  *   0 on success; 1 when there is no memory left.
  */
 static int make_room_for_field(struct csv_record_builder *builder) {
-  // The lengths get their room last, so both arrays have it.
+  // length_capacity is never above field_capacity, because the lengths get their room last.
   if (builder->record.field_count < builder->length_capacity) {
     return 0;
   }

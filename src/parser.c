@@ -4,6 +4,7 @@
  *   keeps it, and the parser tells when a record is complete, or why there is none.
  */
 
+#include <stdint.h>
 #include <state_machine.h>
 #include "parser.h"
 
@@ -190,10 +191,10 @@ static int end_last_field(struct csv_parser *parser) {
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
   parser->machine = &csv_internal_machine;
   parser->format = *format;
-  parser->max_record_size = max_record_size;
+  parser->max_record_size = (max_record_size == 0) ? SIZE_MAX : max_record_size;
   parser->line_number = 1;
   parser->quote_line_number = 0;
-  parser->refusal = (struct csv_refusal){.kind = CSV_REFUSAL_NONE, .max_record_size = max_record_size};
+  parser->refusal = (struct csv_refusal){.kind = CSV_REFUSAL_NONE, .max_record_size = parser->max_record_size};
   csv_internal_record_builder_init(&parser->builder);
   csv_internal_parser_start_record(parser);
 }

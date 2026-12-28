@@ -8,9 +8,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <strutils.h>
-#include "format.h"
 #include "reader.h"
 #include "refusal.h"
+
+/**
+ * The room for a name in the reason for a wrong header, with its closing zero byte. Two of
+ * them and the sentence fit into CSV_REASON_SIZE.
+ */
+#define SHOWN_NAME_SIZE 80
 
 /**
  * The reading of one table: what the caller of csv_read_table() gave, and the reader.
@@ -40,7 +45,8 @@ struct table_reading {
 };
 
 /**
- * Look for a member of a table that csv_read_table() can't work with.
+ * Look for a member of a table that csv_read_table() can't work with. The format isn't looked
+ * at here: the reader refuses a wrong one.
  *
  * @param const struct csv_table *table
  *   The table.
@@ -60,10 +66,6 @@ static const char* find_wrong_member(const struct csv_table *table) {
   }
   if (!st_are_given(table->columns, table->column_count)) {
     return "a column name is NULL";
-  }
-  struct csv_format checked_format;
-  if (csv_internal_format_check(table->format, &checked_format) != 0) {
-    return CSV_FORMAT_REASON;
   }
   return NULL;
 }
@@ -101,7 +103,7 @@ static const char* find_wrong_argument(const FILE *stream, const struct csv_tabl
  *   1 always.
  */
 static int refuse_table(const struct table_reading *reading, const char *reason) {
-  csv_internal_copy_reason(reason, reading->reason);
+  csv_internal_refusal_copy(reason, reading->reason);
   return 1;
 }
 
@@ -131,10 +133,39 @@ static int refuse_as_reader(const struct table_reading *reading) {
  *   0 when nothing is missing; otherwise 1.
  */
 static int check_line_break(const struct table_reading *reading, const struct csv_record *record) {
-  if (reading->table->needs_last_line_break == 0 || !csv_internal_reader_has_open_line(reading->reader)) {
+  if (reading->table->needs_last_line_break == 0 || !csv_reader_has_open_line(reading->reader)) {
     return 0;
   }
-  csv_internal_write_line_reason(record->line_number, "the file ends without a line break, so it can be cut off", reading->reason);
+  csv_internal_refusal_write_line(record->line_number, "the file ends without a line break, so it can be cut off", reading->reason);
+  return 1;
+}
+
+/**
+ * Refuse a header with a wrong name, and show it beside the expected one.
+ *
+ * @param const struct table_reading *reading
+ *   The reading. Its room gets the reason.
+ * @param const struct csv_record *header
+ *   The header.
+ * @param size_t index
+ *   Which name is wrong, from 0.
+ *
+ * @return int
+ *   1 always.
+ */
+static int refuse_name(const struct table_reading *reading, const struct csv_record *header, size_t index) {
+  char found_name[SHOWN_NAME_SIZE];
+  char expected_name[SHOWN_NAME_SIZE];
+
+  // The start of a longer name is enough: the reason has the line and the number too.
+  (void)st_copy_start(header->fields[index], SIZE_MAX, found_name, sizeof(found_name));
+  (void)st_copy_start(reading->table->columns[index], SIZE_MAX, expected_name, sizeof(expected_name));
+
+  // It fits, with two numbers of 20 digits and two names of 79 bytes: this is the longest reason.
+  (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header field %zu is \"%s\", and \"%s\" is expected", header->line_number, index + 1, found_name, expected_name);
+
+  // A quoted name can have a line break, and the reason is one line.
+  st_replace_controls(reading->reason);
   return 1;
 }
 
@@ -151,15 +182,13 @@ static int check_line_break(const struct table_reading *reading, const struct cs
  */
 static int check_header(const struct table_reading *reading, const struct csv_record *header) {
   if (header->field_count != reading->table->column_count) {
-    // It fits, with three numbers of 20 digits: this is the longest reason.
+    // It fits, with three numbers of 20 digits.
     (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header has %zu fields, and %zu are expected", header->line_number, header->field_count, reading->table->column_count);
     return 1;
   }
   for (size_t i = 0; i < reading->table->column_count; i++) {
     if (strcmp(header->fields[i], reading->table->columns[i]) != 0) {
-      // It fits, with two numbers of 20 digits.
-      (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header field %zu is not the expected name", header->line_number, i + 1);
-      return 1;
+      return refuse_name(reading, header, i);
     }
   }
   return 0;
@@ -203,10 +232,10 @@ static int visit_row(const struct table_reading *reading, const struct csv_recor
     return 0;
   }
 
-  // strncpy() leaves no zero byte when it fills the room.
+  // The visitor may have filled the whole room, without a zero byte at its end.
   visitor_reason[CSV_REASON_SIZE - 1] = '\0';
   const char *text = (visitor_reason[0] == '\0') ? "the visitor refused the row" : visitor_reason;
-  csv_internal_write_line_reason(row->line_number, text, reading->reason);
+  csv_internal_refusal_write_line(row->line_number, text, reading->reason);
   return 1;
 }
 
@@ -282,14 +311,13 @@ int csv_read_table(FILE *stream, const struct csv_table *table, char reason[CSV_
     return 1;
   }
   struct table_reading reading = {.table = table, .reason = reason, .reader = NULL};
-  const char *wrong_argument = find_wrong_argument(stream, table);
-  if (wrong_argument != NULL) {
-    return refuse_table(&reading, wrong_argument);
+  const char *early_reason = find_wrong_argument(stream, table);
+  if (early_reason != NULL) {
+    return refuse_table(&reading, early_reason);
   }
-  size_t max_record_size = (table->max_record_size == 0) ? SIZE_MAX : table->max_record_size;
-  reading.reader = csv_reader_create(stream, table->format, max_record_size);
+  reading.reader = csv_internal_reader_create(stream, table->format, table->max_record_size, CSV_READER_BLOCK_SIZE, &early_reason);
   if (reading.reader == NULL) {
-    return refuse_table(&reading, "there is no memory left");
+    return refuse_table(&reading, early_reason);
   }
   int status = read_records(&reading);
   csv_reader_destroy(reading.reader);

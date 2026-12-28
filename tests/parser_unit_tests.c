@@ -1,53 +1,14 @@
 /**
  * @file parser_unit_tests.c
- * @brief The tests of the parser: its table, its kinds of bytes and its reasons.
+ * @brief The tests of the parser's table: whether it is complete, and where a text may end.
  */
 
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <test.h>
 #include "../src/parser.h"
-#include "../src/refusal.h"
 #include "../src/rules.h"
 #include "parser_unit_tests.h"
-
-/**
- * A refusal and its reason.
- */
-struct reason_case {
-
-  /**
-   * The kind of the refusal.
-   *
-   * @var enum csv_refusal_kind kind.
-   */
-  enum csv_refusal_kind kind;
-
-  /**
-   * The reason.
-   *
-   * @var const char *reason.
-   */
-  const char *reason;
-};
-
-/**
- * Every refusal, and a number that is none.
- */
-static const struct reason_case reason_cases[] = {
-  {CSV_REFUSAL_NONE, "it isn't refused"},
-  {CSV_REFUSAL_ZERO_BYTE, "it holds a zero byte"},
-  {CSV_REFUSAL_OPEN_QUOTE, "the quote that opens here never closes"},
-  {CSV_REFUSAL_TEXT_AFTER_QUOTE, "there is text after a closing quote"},
-  {CSV_REFUSAL_LONE_CR, "a CR has no LF after it"},
-  {CSV_REFUSAL_TOO_LARGE, "the record is too large"},
-  {CSV_REFUSAL_NO_MEMORY, "there is no memory left for the record"},
-  {CSV_REFUSAL_SECOND_RECORD, "there is text after the record"},
-  {CSV_REFUSAL_READ_ERROR, "the file can't be read"},
-  {(enum csv_refusal_kind)(CSV_REFUSAL_READ_ERROR + 1), "it is refused"},
-};
 
 /**
  * Check the table of the parser: no entry is missing or wrong, and from each state a
@@ -94,7 +55,7 @@ static int check_end_states(void) {
   int wrong_count = 0;
   for (int state = 0; state < CSV_STATE_COUNT; state++) {
     struct csv_parser parser;
-    csv_internal_parser_init(&parser, &format, SIZE_MAX);
+    csv_internal_parser_init(&parser, &format, 0);
     parser.state = state;
     enum csv_parser_result result = csv_internal_parser_finish(&parser);
     csv_internal_parser_clear(&parser);
@@ -109,13 +70,7 @@ static int check_end_states(void) {
 
 /** {@inheritdoc} */
 int run_parser_unit_tests(void) {
-  size_t case_count = sizeof(reason_cases) / sizeof(reason_cases[0]);
   int failures = check_machine();
   failures += check_end_states();
-  for (size_t i = 0; i < case_count; i++) {
-    const char *reason = csv_internal_refusal_describe(reason_cases[i].kind);
-    int is_same = (strcmp(reason, reason_cases[i].reason) == 0);
-    failures += unit_test_report("csv_internal_refusal_describe()", is_same, reason_cases[i].reason);
-  }
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

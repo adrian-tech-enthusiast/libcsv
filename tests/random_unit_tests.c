@@ -420,7 +420,8 @@ static int read_text(struct random_text *text, struct reading *reading) {
   if (stream == NULL) {
     return 1;
   }
-  struct csv_reader *reader = csv_internal_reader_create_with_block(stream, NULL, SIZE_MAX, text->block_size);
+  const char *reason = NULL;
+  struct csv_reader *reader = csv_internal_reader_create(stream, NULL, SIZE_MAX, text->block_size, &reason);
   read_to_end(reader, NULL, reading);
   csv_reader_destroy(reader);
   fclose(stream);

@@ -197,8 +197,8 @@ static const struct refused_format refused_formats[] = {
  *   The record, and the bytes it is written as.
  *
  * @return int
- *   1 when the file holds the bytes, and a status of 0 goes with bytes and 1 with none;
- *   otherwise 0.
+ *   1 when the file holds the bytes, a status of 0 goes with bytes and 1 with none, and the
+ *   stream has no error; otherwise 0.
  */
 static int is_written_right(const struct record_case *record) {
   FILE *stream = unit_test_open_text("", 0);
@@ -209,7 +209,8 @@ static int is_written_right(const struct record_case *record) {
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
   size_t length = strlen(record->expected);
   int is_refused = (length == 0);
-  int is_right = status == is_refused && unit_test_stream_holds(stream, record->expected, length);
+  int has_error = ferror(stream);
+  int is_right = status == is_refused && has_error == 0 && unit_test_stream_holds(stream, record->expected, length);
   fclose(stream);
   return is_right;
 }
@@ -308,7 +309,8 @@ static int check_records_in_a_row(void) {
  *   The number of bytes that the disk takes.
  *
  * @return int
- *   What csv_write_record() returned; -1 when the disk can't be opened.
+ *   What csv_write_record() returned; -1 when the disk can't be opened, or ferror() says
+ *   something else.
  */
 static int write_to_small_disk(const struct record_case *record, size_t room) {
   char buffer[DISK_BUFFER_SIZE];
@@ -318,9 +320,11 @@ static int write_to_small_disk(const struct record_case *record, size_t room) {
   }
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
 
+  int has_error = (ferror(stream) != 0);
+
   // What is in the buffer can't be written either.
   fclose(stream);
-  return status;
+  return (status == has_error) ? status : -1;
 }
 
 /**

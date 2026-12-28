@@ -41,7 +41,7 @@ static struct csv_record* parse_case(const struct text_case *text_case, char rea
   if (block == NULL) {
     return NULL;
   }
-  size_t length = copy_case_text(text_case->text, block + 1);
+  size_t length = copy_case_text(text_case->text, block + 1, block_size - 1);
   struct csv_record *record = csv_parse_record(block + 1, length, text_case->format, reason);
 
   // The record doesn't need the text any more.
