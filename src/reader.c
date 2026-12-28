@@ -3,7 +3,6 @@
  * @brief Give an open file to the parser, block after block, and keep the last answer.
  */
 
-#include <stdint.h>
 #include <stdio.h>
 #include <allocator.h>
 #include <num.h>
@@ -13,17 +12,9 @@
 #include "reader.h"
 #include "refusal.h"
 
-_Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
-
 /**
- * The number of bytes to read at a time: a few pages of memory, so that a large
- * file takes few calls and a small one little memory.
- */
-#define BLOCK_SIZE 16384
-
-/**
- * The number of bytes in the UTF-8 byte-order mark: the character U+FEFF, which some programs
- * write at the start of a file.
+ * The number of bytes in the UTF-8 byte-order mark: what st_byte_order_mark_length() gives for
+ * a text that begins with one. libstr has no name for it.
  */
 #define BYTE_ORDER_MARK_LENGTH 3
 
@@ -69,15 +60,18 @@ static void read_first_block(struct csv_reader *reader) {
  *   The reader.
  *
  * @return enum csv_parser_result
- *   What the parser makes of the end; CSV_PARSER_REFUSED when the bytes ended
- *   because the file can't be read.
+ *   CSV_PARSER_RECORD for a last line without a line break, CSV_PARSER_END when no record
+ *   was started, or CSV_PARSER_REFUSED, also when the bytes ended because the file can't be
+ *   read.
  */
 static enum csv_parser_result finish_file(struct csv_reader *reader) {
   if (ferror(reader->stream) != 0) {
     return csv_internal_parser_refuse(&reader->parser, CSV_REFUSAL_READ_ERROR, reader->parser.line_number);
   }
   enum csv_parser_result result = csv_internal_parser_finish(&reader->parser);
-  reader->has_open_line = (result == CSV_PARSER_RECORD);
+  if (result == CSV_PARSER_RECORD) {
+    reader->has_open_line = 1;
+  }
   return result;
 }
 
@@ -107,8 +101,8 @@ static enum csv_parser_result take_block(struct csv_reader *reader) {
  *   The reader.
  *
  * @return enum csv_parser_result
- *   CSV_PARSER_MORE as long as the record isn't complete; otherwise what
- *   parse_record() gives.
+ *   CSV_PARSER_MORE as long as the record isn't complete; otherwise CSV_PARSER_RECORD,
+ *   CSV_PARSER_END or CSV_PARSER_REFUSED.
  */
 static enum csv_parser_result continue_record(struct csv_reader *reader) {
   if (reader->block_position < reader->block_length) {
@@ -173,7 +167,7 @@ static enum csv_status read_next_record(struct csv_reader *reader) {
  *   CSV_FAILURE, with the reason in the reader.
  */
 static enum csv_status refuse_missing_place(struct csv_reader *reader) {
-  csv_internal_copy_reason("there is nowhere to put the record", reader->error);
+  csv_internal_refusal_copy("there is nowhere to put the record", reader->error);
   return CSV_FAILURE;
 }
 
@@ -223,16 +217,15 @@ static void start_reader(struct csv_reader *reader, FILE *stream) {
 }
 
 /** {@inheritdoc} */
-struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size) {
-  if (stream == NULL || max_record_size == 0 || block_size == 0) {
-    return NULL;
-  }
+struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size, const char **reason_out) {
   struct csv_format checked_format;
   if (csv_internal_format_check(format, &checked_format) != 0) {
+    *reason_out = CSV_FORMAT_REASON;
     return NULL;
   }
   struct csv_reader *reader = allocate_reader(block_size);
   if (reader == NULL) {
+    *reason_out = "there is no memory left";
     return NULL;
   }
   start_reader(reader, stream);
@@ -242,12 +235,13 @@ struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const str
 
 /** {@inheritdoc} */
 struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size) {
-  return csv_internal_reader_create_with_block(stream, format, max_record_size, BLOCK_SIZE);
-}
+  if (stream == NULL) {
+    return NULL;
+  }
 
-/** {@inheritdoc} */
-int csv_internal_reader_has_open_line(const struct csv_reader *reader) {
-  return reader->has_open_line;
+  // The caller has no room for a reason, and learns only that there is no reader.
+  const char *reason = NULL;
+  return csv_internal_reader_create(stream, format, max_record_size, CSV_READER_BLOCK_SIZE, &reason);
 }
 
 /** {@inheritdoc} */
@@ -272,6 +266,14 @@ enum csv_status csv_read_record(struct csv_reader *reader, const struct csv_reco
     *record_out = &reader->parser.builder.record;
   }
   return reader->status;
+}
+
+/** {@inheritdoc} */
+int csv_reader_has_open_line(const struct csv_reader *reader) {
+  if (reader == NULL) {
+    return 0;
+  }
+  return reader->has_open_line;
 }
 
 /** {@inheritdoc} */

@@ -7,8 +7,8 @@
 #define PARSER_UNIT_TESTS_H
 
 /**
- * Run the unit tests of the reasons for a refusal, also of those that no file and
- * no text here can give.
+ * Run the unit tests of the parser's table: that it is complete, and that a text may end in the
+ * states that it names, and in no other one.
  *
  * @return int
  *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.

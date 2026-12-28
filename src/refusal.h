@@ -25,7 +25,7 @@ enum csv_refusal_kind {
   CSV_REFUSAL_ZERO_BYTE,
 
   /**
-   * It ends inside a quoted cell.
+   * It ends inside a quoted field.
    */
   CSV_REFUSAL_OPEN_QUOTE,
 
@@ -88,22 +88,10 @@ struct csv_refusal {
 };
 
 /**
- * Say why a text is refused.
- *
- * @param enum csv_refusal_kind kind
- *   The kind of the refusal.
- *
- * @return const char*
- *   The reason, without the line and without the limit of a record; for a number
- *   that is no refusal, "it is refused".
- */
-const char* csv_internal_refusal_describe(enum csv_refusal_kind kind);
-
-/**
  * Write the reason of a refusal with its line, such as "line 3: it holds a zero byte".
  *
  * @param const struct csv_refusal *refusal
- *   The refusal.
+ *   The refusal, of any kind but CSV_REFUSAL_NONE.
  * @param char reason[CSV_REASON_SIZE]
  *   Receives the reason.
  */
@@ -119,7 +107,7 @@ void csv_internal_refusal_write(const struct csv_refusal *refusal, char reason[C
  * @param char reason[CSV_REASON_SIZE]
  *   Receives both. What has no room is left out, and the end is a whole character of UTF-8.
  */
-void csv_internal_write_line_reason(size_t line_number, const char *text, char reason[CSV_REASON_SIZE]);
+void csv_internal_refusal_write_line(size_t line_number, const char *text, char reason[CSV_REASON_SIZE]);
 
 /**
  * Write a reason that is about no line, or names it already.
@@ -129,6 +117,6 @@ void csv_internal_write_line_reason(size_t line_number, const char *text, char r
  * @param char reason[CSV_REASON_SIZE]
  *   Receives a copy.
  */
-void csv_internal_copy_reason(const char *text, char reason[CSV_REASON_SIZE]);
+void csv_internal_refusal_copy(const char *text, char reason[CSV_REASON_SIZE]);
 
 #endif // REFUSAL_H

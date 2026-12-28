@@ -1,6 +1,6 @@
 /**
  * @file write_record.c
- * @brief Write one record, with quotes around the cells that need them.
+ * @brief Write one record, with quotes around the fields that need them.
  */
 
 #include <stdint.h>
@@ -10,16 +10,16 @@
 #include "format.h"
 
 /**
- * Tell whether a cell would read back as something else without quotes: RFC 4180,
+ * Tell whether a field would read back as something else without quotes: RFC 4180,
  * section 2, rule 6, and a CR, an LF or a byte-order mark by itself.
  *
  * @param const char *field
- *   The cell.
+ *   The field.
  * @param const struct csv_format *format
  *   The delimiter and the quote.
  *
  * @return int
- *   1 when the cell needs quotes; otherwise 0.
+ *   1 when the field needs quotes; otherwise 0.
  */
 static int needs_quotes(const char *field, const struct csv_format *format) {
   // At the start of a file, a reader skips the mark.
@@ -32,12 +32,12 @@ static int needs_quotes(const char *field, const struct csv_format *format) {
 }
 
 /**
- * Tell whether a record is one empty cell alone.
+ * Tell whether a record is one empty field alone.
  *
  * @param const char *const *fields
- *   The cells, field_count of them.
+ *   The fields, field_count of them.
  * @param size_t field_count
- *   The number of cells.
+ *   The number of fields.
  *
  * @return int
  *   1 when it is; otherwise 0.
@@ -65,12 +65,12 @@ static int write_byte(FILE *stream, char byte) {
 }
 
 /**
- * Write a cell as it is.
+ * Write a field as it is.
  *
  * @param FILE *stream
- *   Where the cell goes.
+ *   Where the field goes.
  * @param const char *field
- *   The cell.
+ *   The field.
  *
  * @return int
  *   0 on success; 1 when the write fails.
@@ -83,7 +83,7 @@ static int write_plain_field(FILE *stream, const char *field) {
 }
 
 /**
- * Write one byte of a quoted cell. A quote is doubled (RFC 4180, section 2, rule 7).
+ * Write one byte of a quoted field. A quote is doubled (RFC 4180, section 2, rule 7).
  *
  * @param FILE *stream
  *   Where the byte goes.
@@ -106,12 +106,12 @@ static int write_quoted_byte(FILE *stream, char byte, char quote) {
 }
 
 /**
- * Write a cell between quotes.
+ * Write a field between quotes.
  *
  * @param FILE *stream
- *   Where the cell goes.
+ *   Where the field goes.
  * @param const char *field
- *   The cell.
+ *   The field.
  * @param char quote
  *   The quote.
  *
@@ -131,14 +131,14 @@ static int write_quoted_field(FILE *stream, const char *field, char quote) {
 }
 
 /**
- * Write a cell, with quotes when it needs them.
+ * Write a field, with quotes when it needs them.
  *
  * @param FILE *stream
- *   Where the cell goes.
+ *   Where the field goes.
  * @param const struct csv_format *format
  *   The delimiter and the quote.
  * @param const char *field
- *   The cell.
+ *   The field.
  *
  * @return int
  *   0 on success; 1 when a write fails.
@@ -151,23 +151,23 @@ static int write_field(FILE *stream, const struct csv_format *format, const char
 }
 
 /**
- * Write the cells of a record, with a delimiter between two of them.
+ * Write the fields of a record, with a delimiter between two of them.
  *
  * @param FILE *stream
- *   Where the cells go.
+ *   Where the fields go.
  * @param const struct csv_format *format
  *   The delimiter and the quote.
  * @param const char *const *fields
- *   The cells, field_count of them.
+ *   The fields, field_count of them.
  * @param size_t field_count
- *   The number of cells.
+ *   The number of fields.
  *
  * @return int
  *   0 on success; 1 when a write fails.
  */
 static int write_fields(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count) {
   if (is_one_empty_field(fields, field_count)) {
-    // Without quotes it would be an empty line: no cells.
+    // Without quotes it would be an empty line: no fields.
     return write_quoted_field(stream, fields[0], format->quote);
   }
   for (size_t i = 0; i < field_count; i++) {

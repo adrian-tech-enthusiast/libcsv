@@ -3,7 +3,6 @@
  * @brief Read the one record of a text that is in memory.
  */
 
-#include <stdint.h>
 #include <allocator.h>
 #include <strutils.h>
 #include "format.h"
@@ -33,8 +32,8 @@ static const char* prepare_parser(struct csv_parser *parser, const char *text, c
     return CSV_FORMAT_REASON;
   }
 
-  // The text itself is the limit.
-  csv_internal_parser_init(parser, &checked_format, SIZE_MAX);
+  // It needs no limit: the text is in memory already.
+  csv_internal_parser_init(parser, &checked_format, 0);
   return NULL;
 }
 
@@ -104,12 +103,12 @@ struct csv_record* csv_parse_record(const char *text, size_t length, const struc
   struct csv_parser parser;
   const char *wrong_argument = prepare_parser(&parser, text, format);
   if (wrong_argument != NULL) {
-    csv_internal_copy_reason(wrong_argument, reason);
+    csv_internal_refusal_copy(wrong_argument, reason);
     return NULL;
   }
   struct csv_record *record = allocator_allocate(1, sizeof(struct csv_record));
   if (record == NULL) {
-    csv_internal_copy_reason("there is no memory left", reason);
+    csv_internal_refusal_copy("there is no memory left", reason);
     return NULL;
   }
   if (fill_record(record, &parser, text, length) != 0) {

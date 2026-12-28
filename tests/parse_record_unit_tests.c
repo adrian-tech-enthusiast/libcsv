@@ -41,7 +41,7 @@ static struct csv_record* parse_case(const struct text_case *text_case, char rea
   if (block == NULL) {
     return NULL;
   }
-  size_t length = copy_case_text(text_case->text, block + 1);
+  size_t length = copy_case_text(text_case->text, block + 1, block_size - 1);
   struct csv_record *record = csv_parse_record(block + 1, length, text_case->format, reason);
 
   // The record doesn't need the text any more.
@@ -90,7 +90,7 @@ static int parses_as_expected(const struct text_case *text_case) {
     return 0;
   }
 
-  // A text without a record is an empty line: a record with no cells.
+  // A text without a record is an empty line: a record with no fields.
   const char *expected = (text_case->record_count == 0) ? "1" : text_case->expected;
   struct description description;
   start_description(&description);
@@ -172,9 +172,9 @@ static int check_length(void) {
   int failures = unit_test_report(SUBJECT, is_as_expected, "nothing after the length is read");
 
   record = csv_parse_record("\xEF\xBB\xBF", 2, NULL, reason);
-  int is_cell = record != NULL && record->field_count == 1 && record->lengths[0] == 2;
+  int is_field = record != NULL && record->field_count == 1 && record->lengths[0] == 2;
   csv_record_destroy(record);
-  return failures + unit_test_report(SUBJECT, is_cell, "a byte-order mark that goes on after the length is a cell");
+  return failures + unit_test_report(SUBJECT, is_field, "a byte-order mark that goes on after the length is a field");
 }
 
 /** {@inheritdoc} */

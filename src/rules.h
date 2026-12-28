@@ -20,27 +20,27 @@ enum csv_parser_state {
   CSV_STATE_RECORD_START,
 
   /**
-   * After a delimiter, before the first byte of the next cell.
+   * After a delimiter, before the first byte of the next field.
    */
-  CSV_STATE_CELL_START,
+  CSV_STATE_FIELD_START,
 
   /**
-   * In a cell without quotes.
+   * In a field without quotes.
    */
   CSV_STATE_PLAIN,
 
   /**
-   * Between the quotes of a cell.
+   * Between the quotes of a field.
    */
   CSV_STATE_QUOTED,
 
   /**
-   * After a quote in a quoted cell: it ends the cell, unless another follows.
+   * After a quote in a quoted field: it ends the field, unless another follows.
    */
   CSV_STATE_QUOTE_SEEN,
 
   /**
-   * After a CR that ended the last cell: only an LF can follow.
+   * After a CR that ended the last field: only an LF can follow.
    */
   CSV_STATE_LINE_END,
 
@@ -51,7 +51,7 @@ enum csv_parser_state {
 };
 
 /**
- * What a byte means outside a quoted cell.
+ * What a byte means outside a quoted field.
  */
 enum csv_byte_kind {
 
@@ -93,14 +93,14 @@ enum csv_byte_kind {
 enum csv_byte_action {
 
   /**
-   * Add it to the cell.
+   * Add it to the field.
    */
   CSV_ACTION_ADD = 1,
 
   /**
-   * End the cell. The byte is in none.
+   * End the field. The byte is in none.
    */
-  CSV_ACTION_END_CELL,
+  CSV_ACTION_END_FIELD,
 
   /**
    * Remember the line of an opening quote.

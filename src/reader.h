@@ -10,6 +10,12 @@
 #include "parser.h"
 
 /**
+ * The number of bytes that a reader of a program reads at a time: a few pages of memory, so
+ * that a large file takes few calls and a small one little memory.
+ */
+#define CSV_READER_BLOCK_SIZE 16384
+
+/**
  * A reader: it gives a file to its parser, one block after another.
  */
 struct csv_reader {
@@ -72,14 +78,16 @@ struct csv_reader {
   struct csv_parser parser;
 
   /**
-   * 1 once the end of the file ended a record, and no line break did; otherwise 0.
+   * 1 once the end of the file ended a record, and no line break did; otherwise 0. No record
+   * comes behind that one, so it stays.
    *
    * @var int has_open_line.
    */
   int has_open_line;
 
   /**
-   * The last answer. CSV_END and CSV_FAILURE stay.
+   * The last answer. CSV_END and CSV_FAILURE stay. CSV_RECORD means that the reader can go on,
+   * so it is the first value too, before any record.
    *
    * @var enum csv_status status.
    */
@@ -94,37 +102,26 @@ struct csv_reader {
 };
 
 /**
- * Tell whether the line of the last record has no line break behind it, because the file ends
- * there.
- *
- * @param const struct csv_reader *reader
- *   The reader. Its last call gave a record.
- *
- * @return int
- *   1 when the line break is missing, otherwise 0.
- */
-int csv_internal_reader_has_open_line(const struct csv_reader *reader);
-
-/**
- * Create a reader that reads blocks of a given size.
- *
- * csv_reader_create() chooses the size itself. A test can choose a small one, so
- * that a block ends anywhere in a record.
+ * Create a reader, or say why there is none.
  *
  * @param FILE *stream
- *   The file, at its start.
+ *   The file, not NULL. The reader begins where the stream stands at the first
+ *   csv_read_record().
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
- *   The most bytes a record may take, at least 1.
+ *   The most bytes a record may take. 0 is no limit.
  * @param size_t block_size
- *   The number of bytes to read at a time, at least 1. The first block has room
+ *   The number of bytes to read at a time, at least 1: CSV_READER_BLOCK_SIZE, or a small
+ *   number in a test, so that a block ends anywhere in a record. The first block has room
  *   for the byte-order mark, whatever the size.
+ * @param const char **reason_out
+ *   Receives the reason when the format is refused or there is no memory left; otherwise it
+ *   stays as it is.
  *
  * @return struct csv_reader*
- *   The reader, which csv_reader_destroy() frees; NULL when an argument is
- *   refused or there is no memory left.
+ *   The reader, which csv_reader_destroy() frees; NULL with a reason.
  */
-struct csv_reader* csv_internal_reader_create_with_block(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size);
+struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size, const char **reason_out);
 
 #endif // READER_H

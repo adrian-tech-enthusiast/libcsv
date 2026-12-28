@@ -4,11 +4,12 @@
  *   keeps it, and the parser tells when a record is complete, or why there is none.
  */
 
+#include <stdint.h>
 #include <state_machine.h>
 #include "parser.h"
 
 /**
- * Tell what a byte means outside a quoted cell.
+ * Tell what a byte means outside a quoted field.
  *
  * @param char byte
  *   The byte.
@@ -106,8 +107,8 @@ static int apply_action(struct csv_parser *parser, enum csv_byte_action action, 
   if (action == CSV_ACTION_ADD) {
     return csv_internal_record_builder_add_byte(&parser->builder, byte);
   }
-  if (action == CSV_ACTION_END_CELL) {
-    return csv_internal_record_builder_end_cell(&parser->builder);
+  if (action == CSV_ACTION_END_FIELD) {
+    return csv_internal_record_builder_end_field(&parser->builder);
   }
   if (action == CSV_ACTION_OPEN_QUOTE) {
     parser->quote_line_number = parser->line_number;
@@ -170,7 +171,7 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
 }
 
 /**
- * End the last cell of a text.
+ * End the last field of a text.
  *
  * @param struct csv_parser *parser
  *   The parser, inside a record.
@@ -178,22 +179,22 @@ static enum csv_parser_result take_byte(struct csv_parser *parser, char byte) {
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-static int end_last_cell(struct csv_parser *parser) {
+static int end_last_field(struct csv_parser *parser) {
   // A CR has ended it already.
   if (parser->state == CSV_STATE_LINE_END) {
     return 0;
   }
-  return csv_internal_record_builder_end_cell(&parser->builder);
+  return csv_internal_record_builder_end_field(&parser->builder);
 }
 
 /** {@inheritdoc} */
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
   parser->machine = &csv_internal_machine;
   parser->format = *format;
-  parser->max_record_size = max_record_size;
+  parser->max_record_size = (max_record_size == 0) ? SIZE_MAX : max_record_size;
   parser->line_number = 1;
   parser->quote_line_number = 0;
-  parser->refusal = (struct csv_refusal){.kind = CSV_REFUSAL_NONE, .max_record_size = max_record_size};
+  parser->refusal = (struct csv_refusal){.kind = CSV_REFUSAL_NONE, .max_record_size = parser->max_record_size};
   csv_internal_record_builder_init(&parser->builder);
   csv_internal_parser_start_record(parser);
 }
@@ -227,7 +228,7 @@ enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser) {
   }
 
   // The last record needs no line break (RFC 4180, section 2, rule 2).
-  if (end_last_cell(parser) != 0) {
+  if (end_last_field(parser) != 0) {
     return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
   }
   csv_internal_record_builder_finish(&parser->builder);

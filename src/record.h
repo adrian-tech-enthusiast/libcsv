@@ -1,6 +1,6 @@
 /**
  * @file record.h
- * @brief A record while it is read: it grows one byte and one cell at a time.
+ * @brief A record while it is read: it grows one byte and one field at a time.
  */
 
 #ifndef RECORD_H
@@ -11,8 +11,8 @@
 /**
  * A record that grows. The next record uses its three blocks again.
  *
- * The cells lie one after another in the text, each with a zero byte after it.
- * The text can move while it grows, so the record's fields are set only by
+ * The fields lie one after another in the text, each with a zero byte after it.
+ * The text can move while it grows, so the record's pointers are set only by
  * csv_internal_record_builder_finish().
  */
 struct csv_record_builder {
@@ -39,21 +39,21 @@ struct csv_record_builder {
   size_t text_capacity;
 
   /**
-   * Where the open cell starts in the text.
+   * Where the open field starts in the text.
    *
-   * @var size_t cell_start.
+   * @var size_t field_start.
    */
-  size_t cell_start;
+  size_t field_start;
 
   /**
-   * The number of cells the fields have room for.
+   * The number of entries that the record's fields have room for.
    *
    * @var size_t field_capacity.
    */
   size_t field_capacity;
 
   /**
-   * The number of cells the lengths have room for.
+   * The number of entries that the record's lengths have room for.
    *
    * @var size_t length_capacity.
    */
@@ -93,7 +93,7 @@ int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size
 void csv_internal_record_builder_start(struct csv_record_builder *builder, size_t line_number);
 
 /**
- * Add a byte to the open cell.
+ * Add a byte to the open field.
  *
  * @param struct csv_record_builder *builder
  *   The builder.
@@ -106,7 +106,7 @@ void csv_internal_record_builder_start(struct csv_record_builder *builder, size_
 int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, char byte);
 
 /**
- * End the open cell. The next byte starts another one.
+ * End the open field. The next byte starts another one.
  *
  * @param struct csv_record_builder *builder
  *   The builder.
@@ -114,10 +114,10 @@ int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, cha
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-int csv_internal_record_builder_end_cell(struct csv_record_builder *builder);
+int csv_internal_record_builder_end_field(struct csv_record_builder *builder);
 
 /**
- * Point each field of the record at its cell, once the last cell has ended.
+ * Point each entry of the record's fields at its text, once the last field has ended.
  *
  * @param struct csv_record_builder *builder
  *   The builder.

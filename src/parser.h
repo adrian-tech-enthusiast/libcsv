@@ -62,7 +62,8 @@ struct csv_parser {
   struct csv_format format;
 
   /**
-   * The most bytes a record may take, the line break after it not counted.
+   * The most bytes a record may take, the line break after it not counted. SIZE_MAX when there
+   * is no limit.
    *
    * @var size_t max_record_size.
    */
@@ -119,7 +120,7 @@ struct csv_parser {
  * @param const struct csv_format *format
  *   The delimiter and the quote, already checked.
  * @param size_t max_record_size
- *   The most bytes a record may take, the line break after it not counted.
+ *   The most bytes a record may take, the line break after it not counted. 0 is no limit.
  */
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size);
 

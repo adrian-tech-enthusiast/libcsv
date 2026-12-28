@@ -11,14 +11,20 @@
 /** {@inheritdoc} */
 FILE* open_text(const char *text) {
   char bytes[MAX_TEXT_LENGTH];
-  size_t length = copy_case_text(text, bytes);
+  size_t length = copy_case_text(text, bytes, sizeof(bytes));
+  if (length > sizeof(bytes)) {
+    return NULL;
+  }
   return unit_test_open_text(bytes, length);
 }
 
 /** {@inheritdoc} */
 FILE* open_text_with_error(const char *text) {
   char bytes[MAX_TEXT_LENGTH];
-  size_t length = copy_case_text(text, bytes);
+  size_t length = copy_case_text(text, bytes, sizeof(bytes));
+  if (length > sizeof(bytes)) {
+    return NULL;
+  }
   FILE *stream = unit_test_open_pipe(bytes, length);
   if (stream == NULL) {
     return NULL;

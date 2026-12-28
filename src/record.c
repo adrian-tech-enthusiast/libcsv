@@ -23,7 +23,7 @@
  *   0 on success; 1 when there is no memory left.
  */
 static int make_room_for_byte(struct csv_record_builder *builder) {
-  // A call of the allocator for each byte would take 1.6 times as long.
+  // allocator_make_room() asks this too. Asked here, most bytes need no call of it.
   if (builder->text_length < builder->text_capacity) {
     return 0;
   }
@@ -36,7 +36,7 @@ static int make_room_for_byte(struct csv_record_builder *builder) {
 }
 
 /**
- * Make sure that one more cell has room.
+ * Make sure that one more field has room.
  *
  * @param struct csv_record_builder *builder
  *   The builder.
@@ -44,8 +44,8 @@ static int make_room_for_byte(struct csv_record_builder *builder) {
  * @return int
  *   0 on success; 1 when there is no memory left.
  */
-static int make_room_for_cell(struct csv_record_builder *builder) {
-  // The lengths get their room last, so both arrays have it.
+static int make_room_for_field(struct csv_record_builder *builder) {
+  // length_capacity is never above field_capacity, because the lengths get their room last.
   if (builder->record.field_count < builder->length_capacity) {
     return 0;
   }
@@ -88,9 +88,9 @@ void csv_internal_record_builder_init(struct csv_record_builder *builder) {
 
 /** {@inheritdoc} */
 int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length) {
-  // A cell needs its bytes and a zero byte. That one has the place of the delimiter or the
-  // line break after the cell, and only the last cell can be without one. Quotes make a
-  // record shorter than its text: those around a cell aren't kept, and two inside are one.
+  // A field needs its bytes and a zero byte. That one has the place of the delimiter or the
+  // line break after the field, and only the last field can be without one. Quotes make a
+  // record shorter than its text: those around a field aren't kept, and two inside are one.
   size_t capacity = (text_length < FIRST_TEXT_SIZE) ? text_length + 1 : FIRST_TEXT_SIZE;
   builder->record.text = allocator_allocate(capacity, sizeof(char));
   if (builder->record.text == NULL) {
@@ -105,7 +105,7 @@ void csv_internal_record_builder_start(struct csv_record_builder *builder, size_
   builder->record.field_count = 0;
   builder->record.line_number = line_number;
   builder->text_length = 0;
-  builder->cell_start = 0;
+  builder->field_start = 0;
 }
 
 /** {@inheritdoc} */
@@ -119,31 +119,31 @@ int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, cha
 }
 
 /** {@inheritdoc} */
-int csv_internal_record_builder_end_cell(struct csv_record_builder *builder) {
-  if (make_room_for_cell(builder) != 0) {
+int csv_internal_record_builder_end_field(struct csv_record_builder *builder) {
+  if (make_room_for_field(builder) != 0) {
     return 1;
   }
 
-  // The zero byte isn't part of the cell's length.
-  size_t length = builder->text_length - builder->cell_start;
+  // The zero byte isn't part of the field's length.
+  size_t length = builder->text_length - builder->field_start;
   if (csv_internal_record_builder_add_byte(builder, '\0') != 0) {
     return 1;
   }
   builder->record.lengths[builder->record.field_count] = length;
   builder->record.field_count++;
-  builder->cell_start = builder->text_length;
+  builder->field_start = builder->text_length;
   return 0;
 }
 
 /** {@inheritdoc} */
 void csv_internal_record_builder_finish(struct csv_record_builder *builder) {
   struct csv_record *record = &builder->record;
-  size_t cell_start = 0;
+  size_t field_start = 0;
   for (size_t i = 0; i < record->field_count; i++) {
-    record->fields[i] = record->text + cell_start;
+    record->fields[i] = record->text + field_start;
 
-    // The next cell starts after this one's zero byte.
-    cell_start += record->lengths[i] + 1;
+    // The next field starts after this one's zero byte.
+    field_start += record->lengths[i] + 1;
   }
 }
 

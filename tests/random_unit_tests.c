@@ -31,17 +31,17 @@
 #define RECORD_COUNT 2500
 
 /**
- * The most cells in a random record.
+ * The most fields in a random record.
  */
 #define MAX_FIELD_COUNT 6
 
 /**
- * The most pieces in a random cell.
+ * The most pieces in a random field.
  */
 #define MAX_PIECE_COUNT 5
 
 /**
- * The room for a random cell: its pieces have at most three bytes each.
+ * The room for a random field: its pieces have at most three bytes each.
  */
 #define FIELD_SIZE 16
 
@@ -72,28 +72,28 @@
 struct random_record {
 
   /**
-   * The text of each cell.
+   * The text of each field.
    *
    * @var char text[MAX_FIELD_COUNT][FIELD_SIZE].
    */
   char text[MAX_FIELD_COUNT][FIELD_SIZE];
 
   /**
-   * The cells.
+   * The fields.
    *
    * @var const char *fields[MAX_FIELD_COUNT].
    */
   const char *fields[MAX_FIELD_COUNT];
 
   /**
-   * The number of cells.
+   * The number of fields.
    *
    * @var size_t field_count.
    */
   size_t field_count;
 
   /**
-   * The line breaks inside the cells.
+   * The line breaks inside the fields.
    *
    * @var size_t line_break_count.
    */
@@ -185,7 +185,7 @@ static const struct random_format formats[] = {
 };
 
 /**
- * What the random cells are made of.
+ * What the random fields are made of.
  */
 static const char *const pieces[] = {
   ",", ";", "\t", "\"", "'", "\r", "\n", "\r\n", " ", "a", "bc", "\xC3\xA9", "\xE2\x82\xAC", "\xEF\xBB\xBF",
@@ -233,7 +233,7 @@ static void make_record(struct random_record *record, struct prng *prng) {
  *   The record that was written.
  *
  * @return int
- *   1 when they have the same cells; otherwise 0.
+ *   1 when they have the same fields; otherwise 0.
  */
 static int has_same_fields(const struct csv_record *record, const struct random_record *expected) {
   if (record->field_count != expected->field_count) {
@@ -420,7 +420,8 @@ static int read_text(struct random_text *text, struct reading *reading) {
   if (stream == NULL) {
     return 1;
   }
-  struct csv_reader *reader = csv_internal_reader_create_with_block(stream, NULL, SIZE_MAX, text->block_size);
+  const char *reason = NULL;
+  struct csv_reader *reader = csv_internal_reader_create(stream, NULL, SIZE_MAX, text->block_size, &reason);
   read_to_end(reader, NULL, reading);
   csv_reader_destroy(reader);
   fclose(stream);
@@ -463,7 +464,7 @@ static int agrees_with_reader(const struct random_text *text, const struct readi
   describe_record(&description, record);
   csv_record_destroy(record);
 
-  // A text without a record is an empty line: a record with no cells.
+  // A text without a record is an empty line: a record with no fields.
   const char *expected = (reading->record_count == 0) ? "1" : reading->description.text;
   return is_one_record(reading) && strcmp(description.text, expected) == 0;
 }

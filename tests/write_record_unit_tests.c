@@ -1,6 +1,6 @@
 /**
  * @file write_record_unit_tests.c
- * @brief The tests of csv_write_record(): its cells, its refusals and its errors.
+ * @brief The tests of csv_write_record(): its fields, its refusals and its errors.
  */
 
 /**
@@ -21,7 +21,7 @@
 #define SUBJECT "csv_write_record()"
 
 /**
- * The most cells in a record of these tests.
+ * The most fields in a record of these tests.
  */
 #define MAX_FIELD_COUNT 4
 
@@ -55,14 +55,14 @@ struct record_case {
   const struct csv_format *format;
 
   /**
-   * The cells.
+   * The fields.
    *
    * @var const char *fields[MAX_FIELD_COUNT].
    */
   const char *fields[MAX_FIELD_COUNT];
 
   /**
-   * The number of cells.
+   * The number of fields.
    *
    * @var size_t field_count.
    */
@@ -122,7 +122,7 @@ struct small_memory {
 static const struct csv_format semicolon_format = {.delimiter = ';', .quote = '"'};
 
 /**
- * Cells between tabs, with another quote.
+ * Fields between tabs, with another quote.
  */
 static const struct csv_format tab_format = {.delimiter = '\t', .quote = '\''};
 
@@ -135,8 +135,8 @@ static const struct csv_format largest_format = {.delimiter = '\x7F', .quote = '
  * The records that are written, each with its bytes.
  */
 static const struct record_case record_cases[] = {
-  {"plain cells", NULL, {"id", "name", "price"}, 3, "id,name,price\n"},
-  {"one cell", NULL, {"id"}, 1, "id\n"},
+  {"plain fields", NULL, {"id", "name", "price"}, 3, "id,name,price\n"},
+  {"one field", NULL, {"id"}, 1, "id\n"},
   {"a delimiter", NULL, {"a,b", "c"}, 2, "\"a,b\",c\n"},
   {"a quote", NULL, {"say \"hi\"", "c"}, 2, "\"say \"\"hi\"\"\",c\n"},
   {"a quote alone", NULL, {"\""}, 1, "\"\"\"\"\n"},
@@ -146,19 +146,19 @@ static const struct record_case record_cases[] = {
   {"spaces, which are kept", NULL, {" a ", "b c", "\t"}, 3, " a ,b c,\t\n"},
   {"letters above 127", NULL, {"caf\xC3\xA9", "\xE2\x82\xAC"}, 2, "caf\xC3\xA9,\xE2\x82\xAC\n"},
   {"characters of other formats", NULL, {"a;b", "c'd"}, 2, "a;b,c'd\n"},
-  {"an empty cell inside", NULL, {"a", "", "c"}, 3, "a,,c\n"},
-  {"empty cells at both ends", NULL, {"", "b", ""}, 3, ",b,\n"},
-  {"two empty cells", NULL, {"", ""}, 2, ",\n"},
-  {"one empty cell alone", NULL, {""}, 1, "\"\"\n"},
-  {"no cells", NULL, {NULL}, 0, "\n"},
+  {"an empty field inside", NULL, {"a", "", "c"}, 3, "a,,c\n"},
+  {"empty fields at both ends", NULL, {"", "b", ""}, 3, ",b,\n"},
+  {"two empty fields", NULL, {"", ""}, 2, ",\n"},
+  {"one empty field alone", NULL, {""}, 1, "\"\"\n"},
+  {"no fields", NULL, {NULL}, 0, "\n"},
   {"a byte-order mark first", NULL, {"\xEF\xBB\xBFid", "b"}, 2, "\"\xEF\xBB\xBFid\",b\n"},
-  {"a byte-order mark in a later cell", NULL, {"a", "\xEF\xBB\xBF"}, 2, "a,\"\xEF\xBB\xBF\"\n"},
-  {"a byte-order mark inside a cell", NULL, {"id\xEF\xBB\xBF"}, 1, "id\xEF\xBB\xBF\n"},
+  {"a byte-order mark in a later field", NULL, {"a", "\xEF\xBB\xBF"}, 2, "a,\"\xEF\xBB\xBF\"\n"},
+  {"a byte-order mark inside a field", NULL, {"id\xEF\xBB\xBF"}, 1, "id\xEF\xBB\xBF\n"},
   {"two bytes of a byte-order mark", NULL, {"\xEF\xBB"}, 1, "\xEF\xBB\n"},
   {"a semicolon as the delimiter", &semicolon_format, {"1,5", "a;b", "\""}, 3, "1,5;\"a;b\";\"\"\"\"\n"},
   {"a tab and another quote", &tab_format, {"a\tb", "it's", "\"c\"", "d,e"}, 4, "'a\tb'\t'it''s'\t\"c\"\td,e\n"},
   {"the byte 127 as the delimiter", &largest_format, {"a,b", "c\x7F"}, 2, "a,b\x7F\"c\x7F\"\n"},
-  {"one empty cell and another quote", &tab_format, {""}, 1, "''\n"},
+  {"one empty field and another quote", &tab_format, {""}, 1, "''\n"},
 };
 
 /**
@@ -167,11 +167,11 @@ static const struct record_case record_cases[] = {
 #define RECORD_CASE_COUNT (sizeof(record_cases) / sizeof(record_cases[0]))
 
 /**
- * Records with a cell that is missing.
+ * Records with a field that is missing.
  */
 static const struct record_case refused_records[] = {
-  {"the first cell is NULL", NULL, {NULL, "b"}, 2, ""},
-  {"the last cell is NULL", NULL, {"a", "b", NULL}, 3, ""},
+  {"the first field is NULL", NULL, {NULL, "b"}, 2, ""},
+  {"the last field is NULL", NULL, {"a", "b", NULL}, 3, ""},
 };
 
 /**
@@ -197,8 +197,8 @@ static const struct refused_format refused_formats[] = {
  *   The record, and the bytes it is written as.
  *
  * @return int
- *   1 when the file holds the bytes, and a status of 0 goes with bytes and 1 with none;
- *   otherwise 0.
+ *   1 when the file holds the bytes, a status of 0 goes with bytes and 1 with none, and the
+ *   stream has no error; otherwise 0.
  */
 static int is_written_right(const struct record_case *record) {
   FILE *stream = unit_test_open_text("", 0);
@@ -209,7 +209,8 @@ static int is_written_right(const struct record_case *record) {
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
   size_t length = strlen(record->expected);
   int is_refused = (length == 0);
-  int is_right = status == is_refused && unit_test_stream_holds(stream, record->expected, length);
+  int has_error = ferror(stream);
+  int is_right = status == is_refused && has_error == 0 && unit_test_stream_holds(stream, record->expected, length);
   fclose(stream);
   return is_right;
 }
@@ -235,7 +236,7 @@ static int check_records(const struct record_case *records, size_t record_count)
 }
 
 /**
- * Write in each format that is refused: a record of one cell, and one without cells.
+ * Write in each format that is refused: a record of one field, and one without fields.
  *
  * @return int
  *   The number of checks that failed.
@@ -244,9 +245,9 @@ static int check_refused_formats(void) {
   int failures = 0;
   for (size_t i = 0; i < sizeof(refused_formats) / sizeof(refused_formats[0]); i++) {
     const struct csv_format *format = &refused_formats[i].format;
-    const struct record_case one_cell = {.format = format, .fields = {"a"}, .field_count = 1, .expected = ""};
-    const struct record_case no_cells = {.format = format, .field_count = 0, .expected = ""};
-    int is_right = is_written_right(&one_cell) && is_written_right(&no_cells);
+    const struct record_case one_field = {.format = format, .fields = {"a"}, .field_count = 1, .expected = ""};
+    const struct record_case no_fields = {.format = format, .field_count = 0, .expected = ""};
+    int is_right = is_written_right(&one_field) && is_written_right(&no_fields);
     failures += unit_test_report(SUBJECT, is_right, refused_formats[i].name);
   }
   return failures;
@@ -268,11 +269,11 @@ static int check_null_arguments(void) {
   }
   status = csv_write_record(stream, NULL, NULL, 1);
   int is_as_expected = status == 1 && unit_test_stream_holds(stream, "", 0);
-  failures += unit_test_report(SUBJECT, is_as_expected, "the cells are NULL");
+  failures += unit_test_report(SUBJECT, is_as_expected, "the fields are NULL");
   status = fseek(stream, 0, SEEK_SET);
   status += csv_write_record(stream, NULL, NULL, 0);
   is_as_expected = status == 0 && unit_test_stream_holds(stream, "\n", 1);
-  failures += unit_test_report(SUBJECT, is_as_expected, "no cells may be NULL");
+  failures += unit_test_report(SUBJECT, is_as_expected, "with a count of 0, the fields may be NULL");
   fclose(stream);
   return failures;
 }
@@ -308,7 +309,8 @@ static int check_records_in_a_row(void) {
  *   The number of bytes that the disk takes.
  *
  * @return int
- *   What csv_write_record() returned; -1 when the disk can't be opened.
+ *   What csv_write_record() returned; -1 when the disk can't be opened, or ferror() says
+ *   something else.
  */
 static int write_to_small_disk(const struct record_case *record, size_t room) {
   char buffer[DISK_BUFFER_SIZE];
@@ -318,9 +320,11 @@ static int write_to_small_disk(const struct record_case *record, size_t room) {
   }
   int status = csv_write_record(stream, record->format, record->fields, record->field_count);
 
+  int has_error = (ferror(stream) != 0);
+
   // What is in the buffer can't be written either.
   fclose(stream);
-  return status;
+  return (status == has_error) ? status : -1;
 }
 
 /**
@@ -367,7 +371,7 @@ static int check_failed_writes(void) {
  * @param struct small_memory *small
  *   The memory, and the stream to it.
  * @param const char *city
- *   The first cell.
+ *   The first field.
  * @param int expected_status
  *   What csv_write_record() has to return.
  * @param const char *expected
