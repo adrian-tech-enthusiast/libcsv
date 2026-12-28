@@ -14,26 +14,26 @@
 #include "files.h"
 
 /**
- * The cells of the large record: more than twice the room for the first ones, so that
- * the cells and the text both grow while it is read.
+ * The fields of the large record: more than twice the room for the first ones, so that
+ * the fields and the text both grow while it is read.
  */
 #define LARGE_FIELD_COUNT 40
 
 /**
- * The text of each cell of the large record.
+ * The text of each field of the large record.
  */
 #define LARGE_FIELD_TEXT "0123456789"
 
 /**
- * The length of the large record: each cell with the comma or the LF after it, which has
+ * The length of the large record: each field with the comma or the LF after it, which has
  * the place of its zero byte.
  */
 #define LARGE_TEXT_LENGTH (LARGE_FIELD_COUNT * sizeof(LARGE_FIELD_TEXT))
 
 /**
- * The length of the long cell: longer than the room that a text gets before it is read.
+ * The length of the long field: longer than the room that a text gets before it is read.
  */
-#define LONG_CELL_LENGTH 5000
+#define LONG_FIELD_LENGTH 5000
 
 /**
  * The room for what is said about one job.
@@ -41,9 +41,9 @@
 #define MAX_NAME_LENGTH (ALLOCATOR_COUNTER_TEXT_SIZE + 80)
 
 /**
- * A text of one record, whose cells all hold the same.
+ * A text of one record, whose fields all hold the same.
  */
-struct cells {
+struct fields {
 
   /**
    * The text. It may have no zero byte at its end.
@@ -60,14 +60,14 @@ struct cells {
   size_t length;
 
   /**
-   * The text of each cell.
+   * The text of each field.
    *
    * @var const char *field_text.
    */
   const char *field_text;
 
   /**
-   * The number of cells.
+   * The number of fields.
    *
    * @var size_t field_count.
    */
@@ -102,7 +102,7 @@ struct allocating_job {
   allocator_job_function run;
 
   /**
-   * Handed to it: its struct cells, or NULL.
+   * Handed to it: its struct fields, or NULL.
    *
    * @var void *context.
    */
@@ -156,22 +156,22 @@ static enum allocator_job_result find_refusal(const char *reason, size_t line_co
 }
 
 /**
- * Tell whether a record has the cells that it should have.
+ * Tell whether a record has the fields that it should have.
  *
  * @param const struct csv_record *record
  *   The record.
- * @param const struct cells *cells
- *   Its text, and its cells.
+ * @param const struct fields *fields
+ *   Its text, and its fields.
  *
  * @return int
  *   1 when it has; otherwise 0.
  */
-static int has_cells(const struct csv_record *record, const struct cells *cells) {
-  if (record->field_count != cells->field_count) {
+static int has_fields(const struct csv_record *record, const struct fields *fields) {
+  if (record->field_count != fields->field_count) {
     return 0;
   }
-  for (size_t i = 0; i < cells->field_count; i++) {
-    if (strcmp(record->fields[i], cells->field_text) != 0) {
+  for (size_t i = 0; i < fields->field_count; i++) {
+    if (strcmp(record->fields[i], fields->field_text) != 0) {
       return 0;
     }
   }
@@ -182,19 +182,19 @@ static int has_cells(const struct csv_record *record, const struct cells *cells)
  * Parse a text.
  *
  * @param void *context
- *   The text, a struct cells.
+ *   The text, a struct fields.
  *
  * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum allocator_job_result parse_cells(void *context) {
-  const struct cells *cells = context;
+static enum allocator_job_result parse_fields(void *context) {
+  const struct fields *fields = context;
   char reason[CSV_REASON_SIZE];
-  struct csv_record *record = csv_parse_record(cells->text, cells->length, NULL, reason);
+  struct csv_record *record = csv_parse_record(fields->text, fields->length, NULL, reason);
   if (record == NULL) {
     return find_refusal(reason, 1);
   }
-  int is_right = has_cells(record, cells);
+  int is_right = has_fields(record, fields);
   csv_record_destroy(record);
   return find_result(is_right);
 }
@@ -210,7 +210,7 @@ static void write_large_text(char *text) {
     memcpy(text + (i * sizeof(LARGE_FIELD_TEXT)), LARGE_FIELD_TEXT ",", sizeof(LARGE_FIELD_TEXT));
   }
 
-  // The last cell has the LF in place of a comma.
+  // The last field has the LF in place of a comma.
   text[LARGE_TEXT_LENGTH - 1] = '\n';
 }
 
@@ -219,17 +219,17 @@ static void write_large_text(char *text) {
  *
  * @param struct csv_reader *reader
  *   The reader, at the start of the file.
- * @param const struct cells *cells
- *   The text of the file, and its cells.
+ * @param const struct fields *fields
+ *   The text of the file, and its fields.
  *
  * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum allocator_job_result read_record(struct csv_reader *reader, const struct cells *cells) {
+static enum allocator_job_result read_record(struct csv_reader *reader, const struct fields *fields) {
   const struct csv_record *record = NULL;
   enum csv_status status = csv_read_record(reader, &record);
   if (status == CSV_RECORD) {
-    int is_right = has_cells(record, cells);
+    int is_right = has_fields(record, fields);
     return find_result(is_right);
   }
 
@@ -246,21 +246,21 @@ static enum allocator_job_result read_record(struct csv_reader *reader, const st
  * Write a text to a file, and read it.
  *
  * @param void *context
- *   The text, a struct cells.
+ *   The text, a struct fields.
  *
  * @return enum allocator_job_result
  *   How the job ended.
  */
 static enum allocator_job_result read_file(void *context) {
-  const struct cells *cells = context;
-  FILE *stream = unit_test_open_text(cells->text, cells->length);
+  const struct fields *fields = context;
+  FILE *stream = unit_test_open_text(fields->text, fields->length);
   if (stream == NULL) {
     return ALLOCATOR_JOB_WRONG;
   }
   enum allocator_job_result result = ALLOCATOR_JOB_FAILED;
   struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
   if (reader != NULL) {
-    result = read_record(reader, cells);
+    result = read_record(reader, fields);
   }
   csv_reader_destroy(reader);
   fclose(stream);
@@ -338,37 +338,37 @@ static int check_job(const struct allocating_job *job) {
 int run_allocation_unit_tests(void) {
   char large_text[LARGE_TEXT_LENGTH];
   write_large_text(large_text);
-  char long_cell[LONG_CELL_LENGTH + 1];
-  memset(long_cell, 'x', LONG_CELL_LENGTH);
-  long_cell[LONG_CELL_LENGTH] = '\0';
-  struct cells no_cells = {"", 0, "", 0};
-  struct cells two_cells = {"a,a\n", 4, "a", 2};
+  char long_field[LONG_FIELD_LENGTH + 1];
+  memset(long_field, 'x', LONG_FIELD_LENGTH);
+  long_field[LONG_FIELD_LENGTH] = '\0';
+  struct fields no_fields = {"", 0, "", 0};
+  struct fields two_fields = {"a,a\n", 4, "a", 2};
 
-  // A reader takes the room for these cells before the one for their text.
-  struct cells empty_cells = {",\n", 2, "", 2};
+  // A reader takes the room for these fields before the one for their text.
+  struct fields empty_fields = {",\n", 2, "", 2};
 
-  // This cell ends with the text, and not with a line break.
-  struct cells last_cell = {"\"\"", 2, "", 1};
+  // This field ends with the text, and not with a line break.
+  struct fields last_field = {"\"\"", 2, "", 1};
 
   // This record needs all the room that is taken: one byte more than its text.
-  struct cells full_cells = {",", 1, "", 2};
-  struct cells long_cells = {long_cell, LONG_CELL_LENGTH, long_cell, 1};
-  struct cells large_cells = {large_text, sizeof(large_text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT};
+  struct fields full_fields = {",", 1, "", 2};
+  struct fields long_fields = {long_field, LONG_FIELD_LENGTH, long_field, 1};
+  struct fields large_fields = {large_text, sizeof(large_text), LARGE_FIELD_TEXT, LARGE_FIELD_COUNT};
 
-  // A record takes three blocks: its text, its cells and their lengths. Each begins with
-  // room for 16. The large one lets the cells and their lengths grow twice.
+  // A record takes three blocks: its text, its fields and their lengths. Each begins with
+  // room for 16. The large one lets the fields and their lengths grow twice.
   // A reader lets the text grow five times too. csv_parse_record() knows its length, so
-  // only the long cell grows there, and once.
+  // only the long field grows there, and once.
   const struct allocating_job jobs[] = {
-    {"csv_parse_record()", "an empty text", parse_cells, &no_cells, 2},
-    {"csv_parse_record()", "two cells", parse_cells, &two_cells, 4},
-    {"csv_parse_record()", "an empty cell first", parse_cells, &empty_cells, 4},
-    {"csv_parse_record()", "an empty cell without a line break", parse_cells, &last_cell, 4},
-    {"csv_parse_record()", "two empty cells without a line break", parse_cells, &full_cells, 4},
-    {"csv_parse_record()", "a large record", parse_cells, &large_cells, 8},
-    {"csv_parse_record()", "a cell of 5000 bytes", parse_cells, &long_cells, 5},
-    {"csv_read_record()", "an empty cell first", read_file, &empty_cells, 5},
-    {"csv_read_record()", "a large record", read_file, &large_cells, 14},
+    {"csv_parse_record()", "an empty text", parse_fields, &no_fields, 2},
+    {"csv_parse_record()", "two fields", parse_fields, &two_fields, 4},
+    {"csv_parse_record()", "an empty field first", parse_fields, &empty_fields, 4},
+    {"csv_parse_record()", "an empty field without a line break", parse_fields, &last_field, 4},
+    {"csv_parse_record()", "two empty fields without a line break", parse_fields, &full_fields, 4},
+    {"csv_parse_record()", "a large record", parse_fields, &large_fields, 8},
+    {"csv_parse_record()", "a field of 5000 bytes", parse_fields, &long_fields, 5},
+    {"csv_read_record()", "an empty field first", read_file, &empty_fields, 5},
+    {"csv_read_record()", "a large record", read_file, &large_fields, 14},
     {"csv_read_table()", "one row", read_small_table, NULL, 5},
   };
   int failures = 0;

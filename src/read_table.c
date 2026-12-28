@@ -40,7 +40,7 @@ struct table_reading {
 };
 
 /**
- * Look for a field of a table that csv_read_table() can't work with.
+ * Look for a member of a table that csv_read_table() can't work with.
  *
  * @param const struct csv_table *table
  *   The table.
@@ -48,7 +48,7 @@ struct table_reading {
  * @return const char*
  *   What is wrong with the first one; NULL when all are fine.
  */
-static const char* find_wrong_field(const struct csv_table *table) {
+static const char* find_wrong_member(const struct csv_table *table) {
   if (table->columns == NULL) {
     return "the list of columns is NULL";
   }
@@ -86,7 +86,7 @@ static const char* find_wrong_argument(const FILE *stream, const struct csv_tabl
   if (table == NULL) {
     return "the table is NULL";
   }
-  return find_wrong_field(table);
+  return find_wrong_member(table);
 }
 
 /**
@@ -152,13 +152,13 @@ static int check_line_break(const struct table_reading *reading, const struct cs
 static int check_header(const struct table_reading *reading, const struct csv_record *header) {
   if (header->field_count != reading->table->column_count) {
     // It fits, with three numbers of 20 digits: this is the longest reason.
-    (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header has %zu cells, and %zu are expected", header->line_number, header->field_count, reading->table->column_count);
+    (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header has %zu fields, and %zu are expected", header->line_number, header->field_count, reading->table->column_count);
     return 1;
   }
   for (size_t i = 0; i < reading->table->column_count; i++) {
     if (strcmp(header->fields[i], reading->table->columns[i]) != 0) {
       // It fits, with two numbers of 20 digits.
-      (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header cell %zu is not the expected name", header->line_number, i + 1);
+      (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: the header field %zu is not the expected name", header->line_number, i + 1);
       return 1;
     }
   }
@@ -166,7 +166,7 @@ static int check_header(const struct table_reading *reading, const struct csv_re
 }
 
 /**
- * Check that a row has as many cells as the header.
+ * Check that a row has as many fields as the header.
  *
  * @param const struct table_reading *reading
  *   The reading. Its room gets the reason when the row is wrong.
@@ -174,12 +174,12 @@ static int check_header(const struct table_reading *reading, const struct csv_re
  *   The row.
  *
  * @return int
- *   0 when the row has that many cells; otherwise 1.
+ *   0 when the row has that many fields; otherwise 1.
  */
 static int check_row(const struct table_reading *reading, const struct csv_record *row) {
   if (row->field_count != reading->table->column_count) {
     // It fits, with three numbers of 20 digits.
-    (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: it has %zu cells, and the header has %zu", row->line_number, row->field_count, reading->table->column_count);
+    (void)snprintf(reading->reason, CSV_REASON_SIZE, "line %zu: it has %zu fields, and the header has %zu", row->line_number, row->field_count, reading->table->column_count);
     return 1;
   }
   return 0;

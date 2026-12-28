@@ -18,12 +18,12 @@
 #define SUBJECT "csv_read_table()"
 
 /**
- * The length of a cell that is larger than any limit which a program would choose.
+ * The length of a field that is larger than any limit which a program would choose.
  */
-#define LONG_CELL_LENGTH 1000000
+#define LONG_FIELD_LENGTH 1000000
 
 /**
- * The number of cells in a row of the damaged table.
+ * The number of fields in a row of the damaged table.
  */
 #define DAMAGED_COLUMN_COUNT 3
 
@@ -216,12 +216,12 @@ struct long_reason {
 static const char *const city_columns[] = {"city", "country"};
 
 /**
- * The names of a header of three cells, as the damaged table has it.
+ * The names of a header of three fields, as the damaged table has it.
  */
 static const char *const city_note_columns[DAMAGED_COLUMN_COUNT] = {"city", "country", "note"};
 
 /**
- * The name of a header of one cell.
+ * The name of a header of one field.
  */
 static const char *const name_columns[] = {"name"};
 
@@ -252,18 +252,18 @@ static const struct table_case table_cases[] = {
   {"a byte-order mark alone", "\xEF\xBB\xBF", city_columns, 2, "", "line 1: the file has no header"},
   {"a byte-order mark before the header", "\xEF\xBB\xBF" "city,country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", ""},
   {"CRLF lines", "city,country\r\nQuito,Ecuador\r\n", city_columns, 2, "2[Quito][Ecuador]", ""},
-  {"a quoted header cell", "\"city\",country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", ""},
-  {"a quoted row cell", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", ""},
-  {"an empty cell in a row", "city,country\n,Peru\n", city_columns, 2, "2[][Peru]", ""},
+  {"a quoted header field", "\"city\",country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", ""},
+  {"a quoted row field", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", ""},
+  {"an empty field in a row", "city,country\n,Peru\n", city_columns, 2, "2[][Peru]", ""},
   {"one column", "name\nAda\nGrace\n", name_columns, 1, "2[Ada] 3[Grace]", ""},
-  {"a header cell that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header cell 1 is not the expected name"},
-  {"the second header cell is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header cell 2 is not the expected name"},
-  {"an empty header line", "\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header has 0 cells, and 2 are expected"},
-  {"a header with too many cells", "city,country,note\nQuito,Ecuador,high\n", city_columns, 2, "", "line 1: the header has 3 cells, and 2 are expected"},
-  {"a row with too few cells", "city,country,note\nQuito,Ecuador\n", city_note_columns, 3, "", "line 2: it has 2 cells, and the header has 3"},
-  {"a row with too many cells", "city,country\nQuito,Ecuador,extra\n", city_columns, 2, "", "line 2: it has 3 cells, and the header has 2"},
-  {"an empty line as a row", "city,country\n\nQuito,Ecuador\n", city_columns, 2, "", "line 2: it has 0 cells, and the header has 2"},
-  {"a wrong row after a good one", "city,country\nQuito,Ecuador\nLima,Peru,extra\nCusco,Peru\n", city_columns, 2, "2[Quito][Ecuador]", "line 3: it has 3 cells, and the header has 2"},
+  {"a header field that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is not the expected name"},
+  {"the second header field is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 2 is not the expected name"},
+  {"an empty header line", "\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header has 0 fields, and 2 are expected"},
+  {"a header with too many fields", "city,country,note\nQuito,Ecuador,high\n", city_columns, 2, "", "line 1: the header has 3 fields, and 2 are expected"},
+  {"a row with too few fields", "city,country,note\nQuito,Ecuador\n", city_note_columns, 3, "", "line 2: it has 2 fields, and the header has 3"},
+  {"a row with too many fields", "city,country\nQuito,Ecuador,extra\n", city_columns, 2, "", "line 2: it has 3 fields, and the header has 2"},
+  {"an empty line as a row", "city,country\n\nQuito,Ecuador\n", city_columns, 2, "", "line 2: it has 0 fields, and the header has 2"},
+  {"a wrong row after a good one", "city,country\nQuito,Ecuador\nLima,Peru,extra\nCusco,Peru\n", city_columns, 2, "2[Quito][Ecuador]", "line 3: it has 3 fields, and the header has 2"},
   {"a quote that never closes in a row", "city,country\n\"Quito,Ecuador\n", city_columns, 2, "", "line 2: the quote that opens here never closes"},
   {"a quote that never closes in the header", "\"city,country\n", city_columns, 2, "", "line 1: the quote that opens here never closes"},
   {"a zero byte in a row", "city,country\nQui@to,Ecuador\n", city_columns, 2, "", "line 2: it holds a zero byte"},
@@ -277,10 +277,10 @@ static const struct ending_case ending_cases[] = {
   {"a last line with a CRLF", "city,country\r\nQuito,Ecuador\r\n", 1, ""},
   {"a last line without a line break", "city,country\nQuito,Ecuador\nLima,Peru", 1, "line 3: the file ends without a line break, so it can be cut off"},
   {"a last line with a CR alone", "city,country\r\nQuito,Ecuador\r", 0, "line 2: the file ends without a line break, so it can be cut off"},
-  {"a last line that lost a cell too", "city,country\nQuito,Ecuador\nLima", 1, "line 3: the file ends without a line break, so it can be cut off"},
+  {"a last line that lost a field too", "city,country\nQuito,Ecuador\nLima", 1, "line 3: the file ends without a line break, so it can be cut off"},
   {"a header without a line break", "city,country", 0, "line 1: the file ends without a line break, so it can be cut off"},
-  {"a header that lost a cell too", "city", 0, "line 1: the file ends without a line break, so it can be cut off"},
-  {"a last cell with a line break inside, and none behind it", "city,country\nQuito,\"Ecua\ndor\"", 0, "line 2: the file ends without a line break, so it can be cut off"},
+  {"a header that lost a field too", "city", 0, "line 1: the file ends without a line break, so it can be cut off"},
+  {"a last field with a line break inside, and none behind it", "city,country\nQuito,\"Ecua\ndor\"", 0, "line 2: the file ends without a line break, so it can be cut off"},
   {"no byte at all", "", 0, "line 1: the file has no header"},
 };
 
@@ -542,12 +542,12 @@ static int refuse_at_length(const struct csv_record *row, void *context, char re
 }
 
 /**
- * Take a row of the damaged table, when it has the right number of cells.
+ * Take a row of the damaged table, when it has the right number of fields.
  *
  * @param const struct csv_record *row
  *   The row.
  * @param void *context
- *   The number of rows with another number of cells, an int.
+ *   The number of rows with another number of fields, an int.
  * @param char reason[CSV_REASON_SIZE]
  *   The reason, unused.
  *
@@ -567,7 +567,7 @@ static int count_wrong_row(const struct csv_record *row, void *context, char rea
 static const struct csv_table city_table = {.columns = city_columns, .column_count = 2, .visit_row = ignore_row};
 
 /**
- * The tables that are refused, in the order in which their fields are looked at.
+ * The tables that are refused, in the order in which their members are looked at.
  */
 static const struct refused_table refused_tables[] = {
   {"the list of columns is NULL", {.column_count = 2, .visit_row = ignore_row}, "the list of columns is NULL"},
@@ -738,7 +738,7 @@ static int check_limits(void) {
 }
 
 /**
- * Write a table with one long cell.
+ * Write a table with one long field.
  *
  * @param FILE *stream
  *   Receives the table, and stands at its start afterwards.
@@ -748,7 +748,7 @@ static int check_limits(void) {
  */
 static int write_long_table(FILE *stream) {
   fputs("city,country\n", stream);
-  for (int i = 0; i < LONG_CELL_LENGTH; i++) {
+  for (int i = 0; i < LONG_FIELD_LENGTH; i++) {
     fputc('x', stream);
   }
   fputs(",Ecuador\n", stream);
@@ -770,7 +770,7 @@ static int check_missing_limit(void) {
   struct table_result result = read_stream(stream, &city_table);
   fclose(stream);
   int is_as_expected = write_status == 0 && is_result(&result, "");
-  return unit_test_report(SUBJECT, is_as_expected, "without a limit, a cell of 1,000,000 bytes is read");
+  return unit_test_report(SUBJECT, is_as_expected, "without a limit, a field of 1,000,000 bytes is read");
 }
 
 /**
@@ -927,7 +927,7 @@ static int check_file_after_the_table(void) {
 
 /**
  * Check one damaged copy of a table: it is read without a reason, or refused with one,
- * and each row that visit_row gets has the cells of the header.
+ * and each row that visit_row gets has the fields of the header.
  *
  * @param const char *text
  *   The copy, in a block of exactly length bytes.

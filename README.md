@@ -4,7 +4,7 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libcsv/actions/workflows/unit-tests.yml) |
 
-A C library that reads and writes CSV files. You call one function per record and get its cells, or
+A C library that reads and writes CSV files. You call one function per record and get its fields, or
 the reason why the file is wrong. What you write, other programs read back as it was. The format is
 the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 
@@ -20,14 +20,14 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
   byte, or a record over your limit ends the reading with a reason that names the line.
 - **Large files:** a file is read in blocks, and the memory follows the longest record, not the
   file.
-- **Quotes only where they are needed:** `csv_write_record()` writes one record, and quotes a cell
+- **Quotes only where they are needed:** `csv_write_record()` writes one record, and quotes a field
   when it would read back as something else. It does the job of PHP's `fputcsv()`.
 - **Your format:** a comma and a double quote by default, or a semicolon, a tab or any other ASCII
   character but a line break and a zero byte.
-- **No half-checked records:** a missing cell or a wrong format is refused before the first byte is
+- **No half-checked records:** a missing field or a wrong format is refused before the first byte is
   written, and a write that fails gives an error.
 - **A known header:** `csv_read_table()` checks the header name by name, gives your visitor
-  only rows with exactly the header's number of cells, and names the line of each row that is
+  only rows with exactly the header's number of fields, and names the line of each row that is
   refused, by the library or by you.
 - **A file that was cut off** is refused when you ask for that: its last line has no line break.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
@@ -45,12 +45,12 @@ This library differs from its section 2 in these points:
   one with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
 - **A header (rule 3)** is a record like any other. Only `csv_read_table()` tells it apart: the
   first record must hold the names that the program gives.
-- **The number of cells (rule 4)** can change from record to record, and each record says how many
-  it has. An empty line is a record without cells, not one with an empty cell. `csv_read_table()`
-  refuses a row whose number of cells isn't that of the header.
-- **A quote inside a cell without quotes (rule 5)** is read as text. `csv_write_record()` never
-  writes one: it quotes the cell.
-- **More than the RFC has:** another delimiter or quote, any byte but zero in a cell, and a UTF-8
+- **The number of fields (rule 4)** can change from record to record, and each record says how many
+  it has. An empty line is a record without fields, not one with an empty field. `csv_read_table()`
+  refuses a row whose number of fields isn't that of the header.
+- **A quote inside a field without quotes (rule 5)** is read as text. `csv_write_record()` never
+  writes one: it quotes the field.
+- **More than the RFC has:** another delimiter or quote, any byte but zero in a field, and a UTF-8
   byte-order mark at the start of a file, which is dropped.
 
 ## Requirements
@@ -156,10 +156,10 @@ Error: line 5: the quote that opens here never closes.
 
 - **A record is valid until the next call.** The reader uses its memory again, so copy what you
   keep.
-- **An empty line is a record with no cells.** Rows may have different lengths: how many cells a row
-  must have is your program's rule.
+- **An empty line is a record with no fields.** Rows may have different lengths: how many fields a
+  row must have is your program's rule.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
-  a record can take much more, because each cell has a pointer and a length. Pass `SIZE_MAX` for no
+  a record can take much more, because each field has a pointer and a length. Pass `SIZE_MAX` for no
   limit.
 - **A last line without a line break** is a record too, and nothing tells your program that the
   line break is missing. Such a file can be complete, or its writer has stopped in the middle: then
@@ -244,12 +244,12 @@ Line 2: [Quito] [Ecuador]
 ```
 
 A row that does not match the header, or a header that is not the one given, ends the reading
-with a reason in `reason`, such as `line 3: it has 2 cells, and the header has 3`. The table can
-have a limit for its records too, in its field `max_record_size`. Without one, a quote that is
-missing makes the rest of the file one cell in memory.
+with a reason in `reason`, such as `line 3: it has 2 fields, and the header has 3`. The table can
+have a limit for its records too, in its `max_record_size`. Without one, a quote that is
+missing makes the rest of the file one field in memory.
 
 A file that your own program wrote ends with a line break. When it doesn't, it was cut off, and
-`12.5` in its last cell can be the beginning of `12.57`. With `.needs_last_line_break = 1` in the
+`12.5` in its last field can be the beginning of `12.57`. With `.needs_last_line_break = 1` in the
 table, such a file is refused: `line 7: the file ends without a line break, so it can be cut off`.
 
 To read one record that is in memory already:
@@ -355,7 +355,7 @@ library itself:
 | `parse_record.c` | reads the one record of a text |
 | `reader.c` | reads a file in blocks, and gives its records one after another |
 | `read_table.c` | reads a table whose header is known, and gives each row to your function |
-| `write_record.c` | writes one record, with quotes around the cells that need them |
+| `write_record.c` | writes one record, with quotes around the fields that need them |
 
 So `csv_read_table()` in `read_table.c` creates a reader, and checks each record that comes back.
 `reader.c` reads the file in blocks, and hands the bytes to `parser.c`. That looks up in `rules.c`
@@ -384,12 +384,12 @@ place that names the type.
 
 ## From version 1 to version 2
 
-A file gives the same records, cells and line numbers as before, and a record the same bytes. Two
+A file gives the same records, fields and line numbers as before, and a record the same bytes. Two
 functions have other arguments, and the compiler finds each place:
 
 | Version 1 | Version 2 |
 |---|---|
-| `csv_read_table(stream, columns, column_count, visitor, context, reason)` | `csv_read_table(stream, &table, reason)`: the four in the middle are the fields `columns`, `column_count`, `visit_row` and `context` of a `struct csv_table`. Its `format` and its `max_record_size` can be left out |
+| `csv_read_table(stream, columns, column_count, visitor, context, reason)` | `csv_read_table(stream, &table, reason)`: the four in the middle are the members `columns`, `column_count`, `visit_row` and `context` of a `struct csv_table`. Its `format` and its `max_record_size` can be left out |
 | `csv_parse_record(text, length, format)` | `csv_parse_record(text, length, format, reason)`: it says why it refuses a text, in a `char reason[CSV_REASON_SIZE]` of yours |
 | `CSV_TABLE_REASON_SIZE` | `CSV_REASON_SIZE`, with the same size |
 

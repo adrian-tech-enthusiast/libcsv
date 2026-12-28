@@ -31,14 +31,14 @@
 struct csv_format {
 
   /**
-   * What stands between two cells, such as ',', ';' or '\t'.
+   * What stands between two fields, such as ',', ';' or '\t'.
    *
    * @var char delimiter.
    */
   char delimiter;
 
   /**
-   * What stands around a cell that holds a delimiter, a quote or a line break.
+   * What stands around a field that holds a delimiter, a quote or a line break.
    *
    * @var char quote.
    */
@@ -46,10 +46,10 @@ struct csv_format {
 };
 
 /**
- * One record: the cells of one row.
+ * One record: the fields of one row.
  *
- * An empty line is a record with no cells; its fields and lengths may be NULL. For
- * the grammar in RFC 4180, section 2, it would be one empty cell.
+ * An empty line is a record with no fields; its fields, lengths and text may be NULL. For
+ * the grammar in RFC 4180, section 2, it would be one empty field.
  *
  * The three pointers are the library's: a program reads what they point to, and neither
  * moves nor frees them, because csv_record_destroy() frees each block where it begins.
@@ -57,7 +57,7 @@ struct csv_format {
 struct csv_record {
 
   /**
-   * The cells, field_count of them. Each one ends in a zero byte, and holds
+   * The fields, field_count of them. Each one ends in a zero byte, and holds
    * none inside.
    *
    * @var const char **fields.
@@ -65,14 +65,14 @@ struct csv_record {
   const char **fields;
 
   /**
-   * The length of each cell, its zero byte not counted.
+   * The length of each field, its zero byte not counted.
    *
    * @var size_t *lengths.
    */
   size_t *lengths;
 
   /**
-   * The number of cells.
+   * The number of fields.
    *
    * @var size_t field_count.
    */
@@ -80,14 +80,14 @@ struct csv_record {
 
   /**
    * The line that the record starts on, from 1. A line break inside a quoted
-   * cell counts as a line too.
+   * field counts as a line too.
    *
    * @var size_t line_number.
    */
   size_t line_number;
 
   /**
-   * The block that holds the text of every cell; fields points into it.
+   * The block that holds the text of every field; fields points into it.
    *
    * @var char *text.
    */
@@ -123,9 +123,9 @@ struct csv_reader;
 /**
  * Write one record, and end its line with an LF.
  *
- * A cell is quoted only when it holds the delimiter, a quote, a CR or an LF, or
+ * A field is quoted only when it holds the delimiter, a quote, a CR or an LF, or
  * starts with the UTF-8 byte-order mark; a quote inside it is doubled. One
- * empty cell alone is written as two quotes, and no cells as an empty line.
+ * empty field alone is written as two quotes, and no fields as an empty line.
  *
  * It follows rules 4 to 7 of RFC 4180, section 2. Rule 1 would end the line with a
  * CRLF.
@@ -139,14 +139,14 @@ struct csv_reader;
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param const char *const *fields
- *   The cells, field_count of them.
+ *   The fields, field_count of them.
  * @param size_t field_count
- *   The number of cells.
+ *   The number of fields.
  *
  * @return int
  *   0 when the stream has taken the record. Whether it is on the disk, only fflush()
  *   or fclose() can tell. 1 when a write fails; also 1, with nothing written, when an
- *   argument or a cell is NULL, the format is refused, or the stream has an error.
+ *   argument or a field is NULL, the format is refused, or the stream has an error.
  */
 int csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count);
 
@@ -168,7 +168,7 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
  * @param size_t max_record_size
  *   The most bytes a record may take in the file, its quotes and delimiters
  *   included and the line break after it not; at least 1. In memory, it can take much
- *   more: each cell has a pointer and a length of its own, so a record of delimiters
+ *   more: each field has a pointer and a length of its own, so a record of delimiters
  *   alone takes 17 times its size or more where these have 8 bytes.
  *
  * @return struct csv_reader*
@@ -182,7 +182,7 @@ struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *form
  *
  * It follows rules 1, 2 and 4 to 7 of RFC 4180, section 2, and accepts more: a line
  * that ends with an LF alone, records of different lengths, and a quote inside a
- * cell without quotes, which is text.
+ * field without quotes, which is text.
  *
  * The last record needs no line break (rule 2), and nothing tells the caller that it is
  * missing. Such a file can be complete, or its writer has stopped in the middle: then 12.5
@@ -263,7 +263,7 @@ void csv_record_destroy(struct csv_record *record);
 /**
  * Handle one row of a table whose header is known.
  *
- * The row has exactly as many cells as the header, so the function can use them without
+ * The row has exactly as many fields as the header, so the function can use them without
  * a check. The row is valid only while the function runs: the reader uses its memory
  * again for the next row, so copy what is to be kept.
  *
@@ -283,7 +283,7 @@ void csv_record_destroy(struct csv_record *record);
 typedef int (*csv_visit_row_function)(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]);
 
 /**
- * A table whose header is known, and what happens with its rows. A field that is left
+ * A table whose header is known, and what happens with its rows. A member that is left
  * out is NULL or 0.
  */
 struct csv_table {
@@ -297,7 +297,7 @@ struct csv_table {
   const char *const *columns;
 
   /**
-   * The number of names, and of cells in each row. 0 is refused.
+   * The number of names, and of fields in each row. 0 is refused.
    *
    * @var size_t column_count.
    */
@@ -326,7 +326,7 @@ struct csv_table {
 
   /**
    * The most bytes a record may take, as for csv_reader_create(). It may be left out: 0
-   * is no limit. Then one quote that is missing makes the rest of the file one cell in
+   * is no limit. Then one quote that is missing makes the rest of the file one field in
    * memory.
    *
    * @var size_t max_record_size.
@@ -349,11 +349,11 @@ struct csv_table {
  * the table's visit_row.
  *
  * The header must hold the names of the table in their order, and nothing else. Each
- * row must have exactly column_count cells, so an empty line is refused. Reading stops
+ * row must have exactly column_count fields, so an empty line is refused. Reading stops
  * at the first refusal, and nothing is printed.
  *
  * The last line needs no line break, unless the table asks for it, and visit_row isn't told
- * that it is missing. Its last cell can be complete or only a beginning, as
+ * that it is missing. Its last field can be complete or only a beginning, as
  * csv_read_record() says.
  *
  * @param FILE *stream

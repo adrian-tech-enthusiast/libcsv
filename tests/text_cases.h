@@ -68,7 +68,7 @@ struct text_case {
 
 /**
  * Records in a form that a test can compare: "1[a][b] 2[c]" is a record of two
- * cells on line 1, and one of a single cell on line 2.
+ * fields on line 1, and one of a single field on line 2.
  */
 struct description {
 
@@ -98,8 +98,8 @@ extern const struct text_case text_cases[];
 extern const size_t text_case_count;
 
 /**
- * A table for the tests that damage it: a header, quoted cells, a doubled quote, a comma
- * and a line end inside quotes, an empty cell, and lines that end with a CRLF and an LF.
+ * A table for the tests that damage it: a header, quoted fields, a doubled quote, a comma
+ * and a line end inside quotes, an empty field, and lines that end with a CRLF and an LF.
  */
 extern const char damaged_table[];
 
@@ -130,7 +130,7 @@ size_t copy_case_text(const char *text, char *copy);
 void start_description(struct description *description);
 
 /**
- * Add a record to a description. A cell that doesn't end in a zero byte is
+ * Add a record to a description. A field that doesn't end in a zero byte is
  * marked with a !.
  *
  * @param struct description *description

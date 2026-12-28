@@ -25,7 +25,7 @@ enum csv_refusal_kind {
   CSV_REFUSAL_ZERO_BYTE,
 
   /**
-   * It ends inside a quoted cell.
+   * It ends inside a quoted field.
    */
   CSV_REFUSAL_OPEN_QUOTE,
 

@@ -105,9 +105,9 @@ struct quiet_change {
 
 /**
  * The changes that no caller can see. All are about a line break that is skipped,
- * because it is in no cell.
+ * because it is in no field.
  *
- * Added to a cell, it is in none that ends: the record ends here, or an LF has to
+ * Added to a field, it is in none that ends: the record ends here, or an LF has to
  * follow. Taken as an opening quote, it leaves its line as the one to name for a quote
  * that never closes. But such a quote comes later, and leaves its own line.
  */

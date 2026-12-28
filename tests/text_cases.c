@@ -14,7 +14,7 @@
 static const struct csv_format semicolon_format = {.delimiter = ';', .quote = '"'};
 
 /**
- * Cells between tabs, with another quote.
+ * Fields between tabs, with another quote.
  */
 static const struct csv_format tab_format = {.delimiter = '\t', .quote = '\''};
 
@@ -31,16 +31,16 @@ const struct text_case text_cases[] = {
   {"empty lines before a row", NULL, "\n\r\n\na", 4, "1 2 3 4[a]", ""},
   {"an empty line at the end", NULL, "a\n\n", 2, "1[a] 2", ""},
 
-  {"one empty cell", NULL, "\"\"\n", 1, "1[]", ""},
-  {"one empty cell, no line break", NULL, "\"\"", 1, "1[]", ""},
+  {"one empty field", NULL, "\"\"\n", 1, "1[]", ""},
+  {"one empty field, no line break", NULL, "\"\"", 1, "1[]", ""},
   {"a delimiter alone", NULL, ",", 1, "1[][]", ""},
   {"a delimiter at the end of a line", NULL, "a,\nb,\r\nc,", 3, "1[a][] 2[b][] 3[c][]", ""},
   {"a delimiter before a CR at the end", NULL, "a,\r", 1, "1[a][]", ""},
-  {"three empty cells", NULL, ",,\n", 1, "1[][][]", ""},
-  {"empty cells in quotes", NULL, "\"\",\"\"\n", 1, "1[][]", ""},
+  {"three empty fields", NULL, ",,\n", 1, "1[][][]", ""},
+  {"empty fields in quotes", NULL, "\"\",\"\"\n", 1, "1[][]", ""},
 
-  {"a quoted cell after an empty one", NULL, ",\"a\"\n", 1, "1[][a]", ""},
-  {"a quoted cell after two empty ones", NULL, ",,\"a\"\n", 1, "1[][][a]", ""},
+  {"a quoted field after an empty one", NULL, ",\"a\"\n", 1, "1[][a]", ""},
+  {"a quoted field after two empty ones", NULL, ",,\"a\"\n", 1, "1[][][a]", ""},
 
   {"a delimiter in quotes", NULL, "\"a,b\",c\n", 1, "1[a,b][c]", ""},
   {"doubled quotes", NULL, "\"say \"\"hi\"\"\",c\n", 1, "1[say \"hi\"][c]", ""},
@@ -48,9 +48,9 @@ const struct text_case text_cases[] = {
   {"a CRLF in quotes is one line", NULL, "\"a\r\nb\",c\nd\n", 2, "1[a\r\nb][c] 3[d]", ""},
   {"a CR in quotes is no line", NULL, "\"a\rb\"\nc\n", 2, "1[a\rb] 2[c]", ""},
   {"two LFs in quotes", NULL, "\"a\n\nb\"\nc\n", 2, "1[a\n\nb] 4[c]", ""},
-  {"quoted cells before a CRLF and the end", NULL, "\"a\"\r\n\"b\"", 2, "1[a] 2[b]", ""},
-  {"a quoted cell before a CR at the end", NULL, "\"a\"\r", 1, "1[a]", ""},
-  {"quotes in a cell without quotes", NULL, "5\" disk,b\"\"\n", 1, "1[5\" disk][b\"\"]", ""},
+  {"quoted fields before a CRLF and the end", NULL, "\"a\"\r\n\"b\"", 2, "1[a] 2[b]", ""},
+  {"a quoted field before a CR at the end", NULL, "\"a\"\r", 1, "1[a]", ""},
+  {"quotes in a field without quotes", NULL, "5\" disk,b\"\"\n", 1, "1[5\" disk][b\"\"]", ""},
   {"a quote after a space", NULL, " \"a\",b\n", 1, "1[ \"a\"][b]", ""},
 
   {"spaces, which are kept", NULL, " a , b c ,\t\n", 1, "1[ a ][ b c ][\t]", ""},
@@ -60,7 +60,7 @@ const struct text_case text_cases[] = {
   {"a tab and another quote", &tab_format, "'a\tb'\t'it''s'\t\"c\"\n", 1, "1[a\tb][it's][\"c\"]", ""},
 
   {"a byte-order mark alone", NULL, "\xEF\xBB\xBF", 0, "", ""},
-  {"a byte-order mark before a cell", NULL, "\xEF\xBB\xBFid,b\n", 1, "1[id][b]", ""},
+  {"a byte-order mark before a field", NULL, "\xEF\xBB\xBFid,b\n", 1, "1[id][b]", ""},
   {"a byte-order mark before a quote", NULL, "\xEF\xBB\xBF\"a,b\"\n", 1, "1[a,b]", ""},
   {"a byte-order mark before an empty line", NULL, "\xEF\xBB\xBF\nb", 2, "1 2[b]", ""},
   {"only the first byte-order mark is dropped", NULL, "\xEF\xBB\xBF\xEF\xBB\xBFid", 1, "1[\xEF\xBB\xBFid]", ""},
@@ -69,14 +69,14 @@ const struct text_case text_cases[] = {
   {"two bytes of a byte-order mark and a letter", NULL, "\xEF\xBBx,b", 1, "1[\xEF\xBBx][b]", ""},
 
   {"a zero byte at the start", NULL, "@", 0, "", "line 1: it holds a zero byte"},
-  {"a zero byte in a cell", NULL, "a\nb@c\nd\n", 1, "1[a]", "line 2: it holds a zero byte"},
+  {"a zero byte in a field", NULL, "a\nb@c\nd\n", 1, "1[a]", "line 2: it holds a zero byte"},
   {"a zero byte after a delimiter", NULL, "a,@", 0, "", "line 1: it holds a zero byte"},
   {"a zero byte in quotes", NULL, "\"a\n@\"\n", 0, "", "line 2: it holds a zero byte"},
   {"a zero byte after a closing quote", NULL, "\"a\"@", 0, "", "line 1: it holds a zero byte"},
   {"a zero byte after a CR", NULL, "a\r@", 0, "", "line 1: it holds a zero byte"},
 
   {"an open quote, three lines before the end", NULL, "a\n\"b\nc\nd\n", 1, "1[a]", "line 2: the quote that opens here never closes"},
-  {"an open quote in a later cell", NULL, "\"a\nb\",\"c\nd", 0, "", "line 2: the quote that opens here never closes"},
+  {"an open quote in a later field", NULL, "\"a\nb\",\"c\nd", 0, "", "line 2: the quote that opens here never closes"},
   {"an opening quote as the last byte", NULL, "a,\"", 0, "", "line 1: the quote that opens here never closes"},
   {"a doubled quote as the last bytes", NULL, "\"a\"\"", 0, "", "line 1: the quote that opens here never closes"},
   {"an open quote, and a doubled one a line later", NULL, "\"a\n\"\"b", 0, "", "line 1: the quote that opens here never closes"},
