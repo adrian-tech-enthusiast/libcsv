@@ -1,13 +1,11 @@
 /**
  * @file format.c
- * @brief Which two characters a CSV text may use, and whether it starts with the
- *   byte-order mark.
+ * @brief Which two characters a CSV text may use.
  */
 #include <limits.h>
-#include <string.h>
 #include "format.h"
 
-_Static_assert(CHAR_BIT == 8, "libcsv needs bytes of 8 bits: the byte-order mark is three of them, and a byte above 127 is a part of a character");
+_Static_assert(CHAR_BIT == 8, "libcsv needs bytes of 8 bits: a byte above 127 is a part of a character");
 
 /**
  * The last ASCII character. In UTF-8 a byte above it is only a part of a
@@ -68,15 +66,4 @@ int csv_internal_format_check(const struct csv_format *format, struct csv_format
   }
   *checked_format = *format;
   return 0;
-}
-
-/** {@inheritdoc} */
-size_t csv_internal_format_mark_length(const char *text, size_t length) {
-  if (length < CSV_BYTE_ORDER_MARK_LENGTH) {
-    return 0;
-  }
-  if (memcmp(text, CSV_BYTE_ORDER_MARK, CSV_BYTE_ORDER_MARK_LENGTH) != 0) {
-    return 0;
-  }
-  return CSV_BYTE_ORDER_MARK_LENGTH;
 }

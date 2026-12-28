@@ -4,6 +4,8 @@
  */
 #include <stdint.h>
 #include <allocator.h>
+#include <num.h>
+#include <strutils.h>
 #include "format.h"
 #include "parser.h"
 #include "reader.h"
@@ -16,6 +18,12 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits
  * file takes few calls and a small one little memory.
  */
 #define BLOCK_SIZE 16384
+
+/**
+ * The number of bytes in the UTF-8 byte-order mark: the character U+FEFF, which some programs
+ * write at the start of a file.
+ */
+#define BYTE_ORDER_MARK_LENGTH 3
 
 /**
  * Read more of the file, once the parser has taken the whole block.
@@ -46,8 +54,8 @@ static void read_first_block(struct csv_reader *reader) {
     return;
   }
   // No more than the mark is read, so that it is never cut in two.
-  read_block(reader, CSV_BYTE_ORDER_MARK_LENGTH);
-  reader->block_position = csv_internal_format_mark_length(reader->block, reader->block_length);
+  read_block(reader, BYTE_ORDER_MARK_LENGTH);
+  reader->block_position = st_byte_order_mark_length(reader->block, reader->block_length);
 }
 
 /**
@@ -179,7 +187,7 @@ static struct csv_reader* allocate_reader(size_t block_size) {
     return NULL;
   }
   // The first block holds as many bytes as the byte-order mark has.
-  size_t capacity = (block_size < CSV_BYTE_ORDER_MARK_LENGTH) ? CSV_BYTE_ORDER_MARK_LENGTH : block_size;
+  size_t capacity = num_larger_size(block_size, BYTE_ORDER_MARK_LENGTH);
   reader->block = allocator_allocate(capacity, sizeof(char));
   if (reader->block == NULL) {
     allocator_free(reader);

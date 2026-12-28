@@ -53,11 +53,19 @@ This library differs from its section 2 in these points:
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`. This library comes first:
+You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.2.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.2.0) or later | finds the byte-order mark, and tells whether each text is there |
+
+The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
+that uses libcsv doesn't need it:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | gives the larger one of two sizes |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
@@ -66,8 +74,8 @@ this library, so your program needs nothing more for it.
 ## Installation
 
 The newest version is on the [releases
-page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After liballocator, these commands
-install version 3.0.0:
+page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
+these commands install version 3.0.0:
 
 1. Download the library and its header:
 
@@ -85,9 +93,9 @@ install version 3.0.0:
    ```
 
 To put the library into your program instead, take `libcsv.a` from the same release: the
-section [Compiling](#compiling) has the command. To build both yourself, clone the repository, run
-`.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to
-the folder in `PREFIX`.
+section [Compiling](#compiling) has the command. To build the library yourself, clone the
+repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, which writes to
+`/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -301,11 +309,11 @@ Save an example as `my_program.c`, and link it with the library:
 gcc -o my_program my_program.c -lcsv
 ```
 
-With the static libraries, the program needs neither of them when it runs. liballocator comes
-last, because libcsv calls it:
+With the static libraries, the program needs none of them when it runs. Each one stands before
+those that it calls:
 
 ```bash
-gcc -o my_program my_program.c libcsv.a liballocator.a
+gcc -o my_program my_program.c libcsv.a libstr.a liballocator.a
 ```
 
 ## API
@@ -329,7 +337,7 @@ library itself:
 | File | What it does |
 |---|---|
 | `rules.c` | has the rules of CSV as one table: what each kind of byte does in each state |
-| `format.c` | checks the delimiter and the quote, and finds the byte-order mark |
+| `format.c` | checks the delimiter and the quote |
 | `refusal.c` | says why a text is refused, and on which line |
 | `record.c` | has the memory of a record, which grows with it. A program calls only `csv_record_destroy()` of it |
 | `parser.c` | takes the bytes of a text one after another, and tells when a record is complete |

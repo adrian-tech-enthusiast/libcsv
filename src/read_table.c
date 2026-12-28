@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strutils.h>
 #include "format.h"
 #include "refusal.h"
 
@@ -37,24 +38,6 @@ struct table_reading {
 };
 
 /**
- * Tell whether each column has a name.
- *
- * @param const struct csv_table *table
- *   The table, whose list of names isn't NULL.
- *
- * @return int
- *   1 when no name is NULL; otherwise 0.
- */
-static int columns_are_named(const struct csv_table *table) {
-  for (size_t i = 0; i < table->column_count; i++) {
-    if (table->columns[i] == NULL) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
-/**
  * Look for a field of a table that csv_read_table() can't work with.
  *
  * @param const struct csv_table *table
@@ -73,7 +56,7 @@ static const char* find_wrong_field(const struct csv_table *table) {
   if (table->visit_row == NULL) {
     return "visit_row is NULL";
   }
-  if (!columns_are_named(table)) {
+  if (!st_are_given(table->columns, table->column_count)) {
     return "a column name is NULL";
   }
   struct csv_format checked_format;
