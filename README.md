@@ -126,7 +126,8 @@ int main(void) {
     status = csv_read_record(reader, &record);
   }
   if (status == CSV_FAILURE) {
-    fprintf(stderr, "Error: %s.\n", csv_reader_error(reader));
+    const char *reason = csv_reader_error(reader);
+    fprintf(stderr, "Error: %s.\n", reason);
   }
   csv_reader_destroy(reader);
   return (status == CSV_END) ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -135,7 +136,7 @@ int main(void) {
 
 Give it this file with `./my_program < cities.csv`:
 
-```
+```csv
 city,country,note
 Quito,Ecuador,"high, and ""always spring"""
 Lima,Peru,"by
@@ -145,7 +146,7 @@ Cusco,"Peru
 
 It prints the records before the mistake, and then the reason:
 
-```
+```text
 Line 1: [city] [country] [note]
 Line 2: [Quito] [Ecuador] [high, and "always spring"]
 Line 3: [Lima] [Peru] [by
@@ -213,9 +214,11 @@ int main(void) {
   }
   const char *header[] = {"city", "country"};
   const char *row[] = {"Quito", "Ecuador"};
+
   // NULL is a comma and a double quote.
   int status = csv_write_record(stream, NULL, header, 2);
   status += csv_write_record(stream, NULL, row, 2);
+
   // Back to the start. What is still in the buffer is written here, and that can fail too.
   if (status != 0 || fseek(stream, 0, SEEK_SET) != 0) {
     fclose(stream);
@@ -236,7 +239,7 @@ int main(void) {
 
 It prints:
 
-```
+```text
 Line 2: [Quito] [Ecuador]
 ```
 
@@ -253,8 +256,9 @@ To read one record that is in memory already:
 
 ```c
 const char *text = "3.5,\"4,5\"";
+size_t length = strlen(text);
 char text_reason[CSV_REASON_SIZE];
-struct csv_record *point = csv_parse_record(text, strlen(text), NULL, text_reason);
+struct csv_record *point = csv_parse_record(text, length, NULL, text_reason);
 if (point == NULL) {
   fprintf(stderr, "Error: %s.\n", text_reason);
 } else {
@@ -276,6 +280,7 @@ reason says which of them it was, and names the line of a mistake in the text.
 int main(void) {
   const char *header[] = {"city", "country", "note"};
   const char *row[] = {"Quito", "Ecuador", "high, and \"always spring\""};
+
   // NULL is a comma and a double quote.
   int status = csv_write_record(stdout, NULL, header, 3);
   status += csv_write_record(stdout, NULL, row, 3);
@@ -289,7 +294,7 @@ int main(void) {
 
 It prints:
 
-```
+```csv
 city,country,note
 Quito,Ecuador,"high, and ""always spring"""
 ```
