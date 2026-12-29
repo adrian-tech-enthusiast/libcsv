@@ -62,15 +62,15 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.7.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.7.1) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libcsv doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | gives the larger one of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.8.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.8.1) or later | gives the larger one of two sizes |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
@@ -83,12 +83,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
-these commands install version 4.1.0:
+these commands install version 4.1.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v4.1.0
+   VERSION=v4.1.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so -o /usr/local/lib/libcsv.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libcsv/$VERSION/include/csv.h -o /usr/local/include/csv.h
    ```
