@@ -140,7 +140,9 @@ struct csv_reader;
  * behind that part. clearerr() is the program's word that the end is repaired.
  *
  * @param FILE *stream
- *   Where the record goes. The caller opens and closes it.
+ *   Where the record goes. The caller opens and closes it. It has to be a stream of bytes, as
+ *   fopen() gives it. One that was set to wide characters takes nothing: the call returns 1,
+ *   and ferror() gives 0, as for a wrong argument.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param const char *const *fields
@@ -168,7 +170,9 @@ int csv_write_record(FILE *stream, const struct csv_format *format, const char *
  * @param FILE *stream
  *   The file. With an error from before, the reader refuses it, and gives no record;
  *   clearerr() is the program's word that the file can be read. The caller opens and
- *   closes it, and doesn't read from it while the reader is in use.
+ *   closes it, and doesn't read from it while the reader is in use. It has to be a stream of
+ *   bytes, as fopen() gives it. One that was set to wide characters gives no byte, so it reads
+ *   like an empty file, and nothing says so.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
