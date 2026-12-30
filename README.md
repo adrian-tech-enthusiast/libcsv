@@ -62,15 +62,15 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.7.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.7.1) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.3.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.8.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.8.0) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libcsv doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.8.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.8.1) or later | gives the larger one of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.9.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.9.0) or later | gives the larger one of two sizes |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
@@ -379,9 +379,21 @@ Bug reports and pull requests are welcome.
    the tests.
 3. Open a pull request that says what you changed and why.
 
+What you send in comes under Apache-2.0 too, as section 5 of the license says.
+
 ## License
 
-This library is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE), from version 4.2.0 on. You may use, change and pass on the library,
+also in a program that is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have
+to stay with it, and a file that you change has to say so. The versions before stay under the GNU
+General Public License v3.0.
+
+To credit the library, name it with its author and its address:
+
+> libcsv by Adrián Morelos,
+> https://github.com/adrian-tech-enthusiast/libcsv
+
+[CITATION.cff](CITATION.cff) has the same for a program that writes a list of references.
 
 ## Contact
 
