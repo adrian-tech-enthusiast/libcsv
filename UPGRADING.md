@@ -2,6 +2,65 @@
 
 What a program has to change for each new major version of libcsv, with the newest first.
 
+## From version 4 to version 5
+
+A file gives the same records, fields and line numbers as before, and a record the same bytes. Each
+answer has a type of its own now: `enum csv_status` for a call that can fail in more than one way,
+`enum csv_record_status` for a reader, and `bool` for a yes or no. Version 5 is linked with
+liballocator 4 and libstr 6. A program that calls one of them itself finds what changes there on the
+page `UPGRADING.md` of each.
+
+**A refusal comes as a `struct csv_error`** with its kind, its line, its reason and the system's
+number, in place of one text. `csv_error_text()` gives the text of version 4:
+
+```diff
+-enum csv_status status = csv_read_record(reader, &record);
++struct csv_error error;
++enum csv_record_status status = csv_read_record(reader, &record, &error);
+-if (status == CSV_FAILURE) {
+-  const char *reason = csv_reader_error(reader);
+-  fprintf(stderr, "Error: %s.\n", reason);
++if (status == CSV_RECORD_FAILED) {
++  char text[CSV_ERROR_TEXT_SIZE];
++  csv_error_text(&error, text);
++  fprintf(stderr, "Error: %s.\n", text);
+ }
+```
+
+The compiler finds each of these places:
+
+| Version 4 | Version 5 |
+|---|---|
+| `csv_read_record(reader, &record)`, whose status is an `enum csv_status` with `CSV_FAILURE` | `csv_read_record(reader, &record, &error)`, whose status is an `enum csv_record_status` with `CSV_RECORD_FAILED`. The error may be `NULL` |
+| `csv_reader_error(reader)` | gone. The error of `csv_read_record()` has it |
+| `csv_parse_record(text, length, format, reason)`, which gives the record | `csv_parse_record(text, length, format, &record, &error)`, which gives a status |
+| `csv_read_table(stream, &table, reason)` | `csv_read_table(stream, &table, &error)` |
+| `int visit_row(row, context, reason)` | `enum csv_status visit_row(row, error, context)`. It gives `CSV_OK`, or `csv_refuse_row(error, "the city has no name")` |
+| `csv_write_record(stream, format, fields, field_count)` | `csv_write_record(stream, format, fields, field_count, &system_error)`, whose last argument may be `NULL` |
+| `csv_reader_destroy(reader)`, `csv_record_destroy(record)` | `csv_reader_destroy(&reader)`, `csv_record_destroy(&record)`, which set your pointer to `NULL` |
+
+The compiler finds none of these:
+
+- **A sum of statuses says nothing.** `status += csv_write_record(...)` compiles as long as `status`
+  is an `int`. Compare each answer with `CSV_OK`.
+- **The reason has no line.** `error.reason` is `it holds a zero byte`, and `error.line` the number.
+  Who wants both in one text calls `csv_error_text()`. A reason of your own has 255 bytes for itself
+  now: version 4 cut it earlier, because its line stood in the same room.
+- **`csv_read_table()` has a status for each kind of refusal.** Version 4 gave 1 for each of them,
+  so `status == 1` is only a wrong call now. Ask for `status != CSV_OK`.
+- **A header that isn't the table's one has a status of its own.** Who compared the beginning of the
+  reason with `line 1: the header ` asks for `CSV_WRONG_HEADER` now. An empty file has no header, so
+  it gives `CSV_WRONG_FORM`.
+- **`csv_reader_has_open_line()` gives a `bool`,** and so is `needs_last_line_break` one.
+- **A call of `csv_read_record()` without a place for the record** is refused, and the reader goes
+  on with the next call. Version 4 ended the reading for good.
+- **A stream that was set to wide characters is refused,** for reading and for writing. Version 4
+  read it like an empty file.
+
+Nobody has to change this, but it can help: each subject has a header of its own, such as
+`csv_reader.h`, and `csv.h` includes them all. `csv_check_format()` tells whether a delimiter and a
+quote can be used.
+
 ## From version 3 to version 4
 
 `csv_read_table()` writes the line in front of the reason that your `visit_row` gives. The compiler

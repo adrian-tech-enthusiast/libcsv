@@ -19,37 +19,33 @@
  */
 
 #include <allocator.h>
-#include <strutils.h>
+#include <utf8.h>
+#include "error.h"
 #include "format.h"
 #include "parser.h"
 #include "record.h"
-#include "refusal.h"
 
 /**
- * Prepare a parser for the text of a caller.
+ * Look for an argument of csv_parse_record() that it can't work with.
  *
- * @param struct csv_parser *parser
- *   The parser.
  * @param const char *text
  *   The text.
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
+ * @param struct csv_record *const *record_out
+ *   Where the record goes.
  *
  * @return const char*
- *   What is wrong with the text or the format; NULL when the parser can start.
+ *   What is wrong with the first one; NULL when all are fine.
  */
-static const char* prepare_parser(struct csv_parser *parser, const char *text, const struct csv_format *format) {
+static const char* find_wrong_argument(const char *text, const struct csv_format *format, struct csv_record *const *record_out) {
   if (text == NULL) {
     return "the text is NULL";
   }
-  struct csv_format checked_format;
-  if (csv_internal_format_check(format, &checked_format) != 0) {
-    return CSV_FORMAT_REASON;
+  if (record_out == NULL) {
+    return "there is nowhere to put the record";
   }
-
-  // It needs no limit: the text is in memory already.
-  csv_internal_parser_init(parser, &checked_format, 0);
-  return NULL;
+  return (csv_check_format(format) == CSV_OK) ? NULL : CSV_FORMAT_REASON;
 }
 
 /**
@@ -67,10 +63,10 @@ static const char* prepare_parser(struct csv_parser *parser, const char *text, c
  *   CSV_PARSER_RECORD, CSV_PARSER_END for an empty text, or CSV_PARSER_REFUSED.
  */
 static enum csv_parser_result take_whole_text(struct csv_parser *parser, const char *text, size_t length) {
-  if (csv_internal_record_builder_reserve(&parser->builder, length) != 0) {
-    return csv_internal_parser_refuse(parser, CSV_REFUSAL_NO_MEMORY, parser->line_number);
+  if (csv_internal_record_builder_reserve(&parser->builder, length) != CSV_OK) {
+    return csv_internal_parser_refuse(parser, CSV_NO_MEMORY, parser->line_number, CSV_MEMORY_REASON);
   }
-  size_t mark_length = st_byte_order_mark_length(text, length);
+  size_t mark_length = utf8_measure_byte_order_mark(text, length);
   size_t record_length = length - mark_length;
   size_t used_length = 0;
   enum csv_parser_result result = csv_internal_parser_take(parser, text + mark_length, record_length, &used_length);
@@ -78,59 +74,67 @@ static enum csv_parser_result take_whole_text(struct csv_parser *parser, const c
     return csv_internal_parser_finish(parser);
   }
   if (result == CSV_PARSER_RECORD && used_length < record_length) {
-    return csv_internal_parser_refuse(parser, CSV_REFUSAL_SECOND_RECORD, parser->line_number);
+    return csv_internal_parser_refuse(parser, CSV_WRONG_FORM, parser->line_number, "there is text after the record");
   }
   return result;
 }
 
 /**
- * Read the record of a text.
+ * Read the record of a text into a builder.
  *
- * @param struct csv_record *record
- *   Receives the record. It stays as it is when the text is refused.
- * @param struct csv_parser *parser
- *   The parser, at the start of the text. It still knows afterwards why the text is
- *   refused, also when its record is freed here.
+ * @param struct csv_record_builder *builder
+ *   Receives the record and its three blocks. It stays as it is when the text is refused.
  * @param const char *text
  *   The text.
  * @param size_t length
  *   The length of the text.
+ * @param const struct csv_format *format
+ *   The delimiter and the quote, already checked, or NULL.
+ * @param struct csv_error *error
+ *   Receives how it went. It may be NULL.
  *
- * @return int
- *   0 on success; 1 when the text is refused, or there is no memory left.
+ * @return enum csv_status
+ *   CSV_OK, CSV_WRONG_FORM or CSV_NO_MEMORY.
  */
-static int fill_record(struct csv_record *record, struct csv_parser *parser, const char *text, size_t length) {
-  if (take_whole_text(parser, text, length) == CSV_PARSER_REFUSED) {
-    csv_internal_parser_clear(parser);
-    return 1;
+static enum csv_status fill_builder(struct csv_record_builder *builder, const char *text, size_t length, const struct csv_format *format, struct csv_error *error) {
+  struct csv_format used_format = csv_internal_choose_format(format);
+
+  // It needs no limit: the text is in memory already.
+  struct csv_parser parser;
+  csv_internal_parser_init(&parser, &used_format, 0);
+  enum csv_parser_result result = take_whole_text(&parser, text, length);
+  if (result == CSV_PARSER_REFUSED) {
+    csv_internal_copy_error(error, &parser.error);
+    csv_internal_parser_clear(&parser);
+    return parser.error.status;
   }
 
-  // The caller's record takes over the parser's three blocks.
-  *record = parser->builder.record;
-  return 0;
+  // The caller's record takes over the three blocks of the parser.
+  *builder = parser.builder;
+  csv_internal_clear_error(error);
+  return CSV_OK;
 }
 
 /** {@inheritdoc} */
-struct csv_record* csv_parse_record(const char *text, size_t length, const struct csv_format *format, char reason[CSV_REASON_SIZE]) {
-  if (reason == NULL) {
-    return NULL;
+enum csv_status csv_parse_record(const char *text, size_t length, const struct csv_format *format, struct csv_record **record_out, struct csv_error *error) {
+  if (record_out != NULL) {
+    *record_out = NULL;
   }
-  struct csv_parser parser;
-  const char *wrong_argument = prepare_parser(&parser, text, format);
+  const char *wrong_argument = find_wrong_argument(text, format, record_out);
   if (wrong_argument != NULL) {
-    csv_internal_refusal_copy(wrong_argument, reason);
-    return NULL;
+    csv_internal_set_error(error, CSV_BAD_ARGUMENT, 0, wrong_argument);
+    return CSV_BAD_ARGUMENT;
   }
-  struct csv_record *record = allocator_allocate(1, sizeof(struct csv_record));
-  if (record == NULL) {
-    csv_internal_refusal_copy("there is no memory left", reason);
-    return NULL;
+  struct csv_record_builder *builder = allocator_allocate(1, sizeof(*builder));
+  if (builder == NULL) {
+    csv_internal_set_error(error, CSV_NO_MEMORY, 0, "there is no memory left");
+    return CSV_NO_MEMORY;
   }
-  if (fill_record(record, &parser, text, length) != 0) {
-    csv_internal_refusal_write(&parser.refusal, reason);
-    allocator_free(record);
-    return NULL;
+  enum csv_status status = fill_builder(builder, text, length, format, error);
+  if (status != CSV_OK) {
+    allocator_free(builder);
+    return status;
   }
-  reason[0] = '\0';
-  return record;
+  *record_out = (struct csv_record *)builder;
+  return CSV_OK;
 }

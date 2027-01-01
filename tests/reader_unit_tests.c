@@ -23,12 +23,16 @@
  */
 #define _POSIX_C_SOURCE 200809L
 
-#include <stdint.h>
+#include <stdbool.h>
+#include <errno.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <wchar.h>
+#include <state_machine_check.h>
 #include <test.h>
+#include <test_damaged_texts.h>
+#include <test_files.h>
 #include "../src/reader.h"
 #include "../src/rules.h"
 #include "files.h"
@@ -89,6 +93,13 @@ struct limited_text {
    * @var struct text_case text.
    */
   struct text_case text;
+
+  /**
+   * The kind of the refusal; CSV_OK when the text is read to its end.
+   *
+   * @var enum csv_status status.
+   */
+  enum csv_status status;
 };
 
 /**
@@ -120,33 +131,6 @@ struct open_line_case {
 };
 
 /**
- * Another action in one entry of the parser's table.
- */
-struct quiet_change {
-
-  /**
-   * The state of the entry.
-   *
-   * @var enum csv_parser_state state.
-   */
-  enum csv_parser_state state;
-
-  /**
-   * Its kind of byte.
-   *
-   * @var enum csv_byte_kind kind.
-   */
-  enum csv_byte_kind kind;
-
-  /**
-   * What the entry does with the byte after the change.
-   *
-   * @var enum csv_byte_action action.
-   */
-  enum csv_byte_action action;
-};
-
-/**
  * The changes that no caller can see. All are about a line break that is skipped,
  * because it is in no field.
  *
@@ -154,13 +138,13 @@ struct quiet_change {
  * follow. Taken as an opening quote, it leaves its line as the one to name for a quote
  * that never closes. But such a quote comes later, and leaves its own line.
  */
-static const struct quiet_change quiet_changes[] = {
-  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, CSV_ACTION_ADD},
-  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, CSV_ACTION_OPEN_QUOTE},
-  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, CSV_ACTION_ADD},
-  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, CSV_ACTION_OPEN_QUOTE},
-  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, CSV_ACTION_ADD},
-  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, CSV_ACTION_OPEN_QUOTE},
+static const struct state_machine_change quiet_changes[] = {
+  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, {CSV_ACTION_ADD, CSV_STATE_LINE_END}},
+  {CSV_STATE_RECORD_START, CSV_KIND_CARRIAGE_RETURN, {CSV_ACTION_OPEN_QUOTE, CSV_STATE_LINE_END}},
+  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, {CSV_ACTION_ADD, CSV_STATE_RECORD_START}},
+  {CSV_STATE_RECORD_START, CSV_KIND_LINE_FEED, {CSV_ACTION_OPEN_QUOTE, CSV_STATE_RECORD_START}},
+  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, {CSV_ACTION_ADD, CSV_STATE_RECORD_START}},
+  {CSV_STATE_LINE_END, CSV_KIND_LINE_FEED, {CSV_ACTION_OPEN_QUOTE, CSV_STATE_RECORD_START}},
 };
 
 /**
@@ -173,34 +157,34 @@ static const size_t block_sizes[BLOCK_SIZE_COUNT] = {1, 2, 3, 7, 16384};
  * Records of exactly the limit, and of one byte more.
  */
 static const struct limited_text limited_texts[] = {
-  {4, {"the limit, and an LF", NULL, "abcd\nefgh\n", 2, "1[abcd] 2[efgh]", ""}},
-  {4, {"the limit, and a CRLF", NULL, "abcd\r\nefgh\r\n", 2, "1[abcd] 2[efgh]", ""}},
-  {4, {"the limit, and no line break", NULL, "abcd", 1, "1[abcd]", ""}},
-  {4, {"the limit, and a CR at the end", NULL, "abcd\r", 1, "1[abcd]", ""}},
-  {4, {"the limit with delimiters", NULL, "a,b,\n", 1, "1[a][b][]", ""}},
-  {4, {"the limit with quotes, and a CRLF", NULL, "\"ab\"\r\n", 1, "1[ab]", ""}},
-  {6, {"the limit with a CRLF in quotes", NULL, "\"a\r\nb\"\r\n", 1, "1[a\r\nb]", ""}},
-  {4, {"the limit after a byte-order mark", NULL, "\xEF\xBB\xBFzbcd\n", 1, "1[zbcd]", ""}},
-  {1, {"a limit of one byte", NULL, "a\n\nb\n", 3, "1[a] 2 3[b]", ""}},
-  {4, {"one byte more, and an LF", NULL, "abcde\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}},
-  {4, {"one byte more, and a CRLF", NULL, "abcde\r\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}},
-  {4, {"one byte more, and no line break", NULL, "abcde", 0, "", "line 1: the record that starts here is larger than 4 bytes"}},
-  {4, {"a delimiter more", NULL, "abcd,\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}},
-  {3, {"a closing quote more", NULL, "\"ab\"\n", 0, "", "line 1: the record that starts here is larger than 3 bytes"}},
-  {5, {"a CRLF in quotes counts", NULL, "\"a\r\nb\"\r\n", 0, "", "line 1: the record that starts here is larger than 5 bytes"}},
-  {4, {"one byte more in the second record", NULL, "a\nabcde\nb\n", 1, "1[a]", "line 2: the record that starts here is larger than 4 bytes"}},
-  {6, {"the first line of a large record", NULL, "a\n\"b\nc\nd\"\n", 1, "1[a]", "line 2: the record that starts here is larger than 6 bytes"}},
-  {0, {"0 is no limit", NULL, "abcd\nefgh", 2, "1[abcd] 2[efgh]", ""}},
-  {4, {"a CR without an LF at the limit", NULL, "abcd\re", 0, "", "line 1: a CR has no LF after it"}},
+  {4, {"the limit, and an LF", NULL, "abcd\nefgh\n", 2, "1[abcd] 2[efgh]", ""}, CSV_OK},
+  {4, {"the limit, and a CRLF", NULL, "abcd\r\nefgh\r\n", 2, "1[abcd] 2[efgh]", ""}, CSV_OK},
+  {4, {"the limit, and no line break", NULL, "abcd", 1, "1[abcd]", ""}, CSV_OK},
+  {4, {"the limit, and a CR at the end", NULL, "abcd\r", 1, "1[abcd]", ""}, CSV_OK},
+  {4, {"the limit with delimiters", NULL, "a,b,\n", 1, "1[a][b][]", ""}, CSV_OK},
+  {4, {"the limit with quotes, and a CRLF", NULL, "\"ab\"\r\n", 1, "1[ab]", ""}, CSV_OK},
+  {6, {"the limit with a CRLF in quotes", NULL, "\"a\r\nb\"\r\n", 1, "1[a\r\nb]", ""}, CSV_OK},
+  {4, {"the limit after a byte-order mark", NULL, "\xEF\xBB\xBFzbcd\n", 1, "1[zbcd]", ""}, CSV_OK},
+  {1, {"a limit of one byte", NULL, "a\n\nb\n", 3, "1[a] 2 3[b]", ""}, CSV_OK},
+  {4, {"one byte more, and an LF", NULL, "abcde\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}, CSV_TOO_LARGE},
+  {4, {"one byte more, and a CRLF", NULL, "abcde\r\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}, CSV_TOO_LARGE},
+  {4, {"one byte more, and no line break", NULL, "abcde", 0, "", "line 1: the record that starts here is larger than 4 bytes"}, CSV_TOO_LARGE},
+  {4, {"a delimiter more", NULL, "abcd,\n", 0, "", "line 1: the record that starts here is larger than 4 bytes"}, CSV_TOO_LARGE},
+  {3, {"a closing quote more", NULL, "\"ab\"\n", 0, "", "line 1: the record that starts here is larger than 3 bytes"}, CSV_TOO_LARGE},
+  {5, {"a CRLF in quotes counts", NULL, "\"a\r\nb\"\r\n", 0, "", "line 1: the record that starts here is larger than 5 bytes"}, CSV_TOO_LARGE},
+  {4, {"one byte more in the second record", NULL, "a\nabcde\nb\n", 1, "1[a]", "line 2: the record that starts here is larger than 4 bytes"}, CSV_TOO_LARGE},
+  {6, {"the first line of a large record", NULL, "a\n\"b\nc\nd\"\n", 1, "1[a]", "line 2: the record that starts here is larger than 6 bytes"}, CSV_TOO_LARGE},
+  {0, {"0 is no limit", NULL, "abcd\nefgh", 2, "1[abcd] 2[efgh]", ""}, CSV_OK},
+  {4, {"a CR without an LF at the limit", NULL, "abcd\re", 0, "", "line 1: a CR has no LF after it"}, CSV_WRONG_FORM},
 };
 
 /**
  * What a file gives before it is lost.
  */
 static const struct limited_text lost_files[] = {
-  {SIZE_MAX, {"the file can't be read inside a record", NULL, "a\nb", 1, "1[a]", "line 2: the file can't be read"}},
-  {SIZE_MAX, {"the file can't be read on the second line of a record", NULL, "\"a\nb", 0, "", "line 2: the file can't be read"}},
-  {SIZE_MAX, {"the file can't be read between two records", NULL, "a\n", 1, "1[a]", "line 2: the file can't be read"}},
+  {0, {"the file can't be read inside a record", NULL, "a\nb", 1, "1[a]", "line 2: the file can't be read"}, CSV_READ_FAILED},
+  {0, {"the file can't be read on the second line of a record", NULL, "\"a\nb", 0, "", "line 2: the file can't be read"}, CSV_READ_FAILED},
+  {0, {"the file can't be read between two records", NULL, "a\n", 1, "1[a]", "line 2: the file can't be read"}, CSV_READ_FAILED},
 };
 
 /**
@@ -226,21 +210,35 @@ static const struct open_line_case open_line_cases[] = {
  *   The reader, at the start of the text.
  * @param const struct text_case *text_case
  *   The text, and what a reader finds in it.
+ * @param enum csv_status status
+ *   The kind of its refusal, or CSV_OK.
  *
- * @return int
- *   1 when the records, the last answer and its reason are the ones expected;
- *   otherwise 0.
+ * @return bool
+ *   True when the records, the last answer and its error are the ones expected.
  */
-static int gives_records(struct csv_reader *reader, const struct text_case *text_case) {
+static bool gives_records(struct csv_reader *reader, const struct text_case *text_case, enum csv_status status) {
   struct reading reading;
   read_to_end(reader, NULL, &reading);
-  if (!is_ended(reader, &reading) || reading.record_count != text_case->record_count) {
-    return 0;
-  }
 
-  // The reason of an end is the empty text.
-  const char *error = csv_reader_error(reader);
-  return strcmp(error, text_case->error) == 0 && strcmp(reading.description.text, text_case->expected) == 0;
+  // The sentence of an end is the empty text.
+  char text[CSV_ERROR_TEXT_SIZE];
+  csv_error_text(&reading.error, text);
+  bool is_right = is_ended(reader, &reading) && reading.record_count == text_case->record_count && reading.error.status == status;
+  return is_right && strcmp(text, text_case->error) == 0 && strcmp(reading.description.text, text_case->expected) == 0;
+}
+
+/**
+ * Give the kind of the refusal of a text of the shared table. None of them has a limit or a file
+ * that is lost, so each refusal is about the form.
+ *
+ * @param const struct text_case *text_case
+ *   The text, and what a reader finds in it.
+ *
+ * @return enum csv_status
+ *   CSV_WRONG_FORM when the text is refused; otherwise CSV_OK.
+ */
+static enum csv_status find_expected_status(const struct text_case *text_case) {
+  return (text_case->error[0] == '\0') ? CSV_OK : CSV_WRONG_FORM;
 }
 
 /**
@@ -253,18 +251,19 @@ static int gives_records(struct csv_reader *reader, const struct text_case *text
  * @param size_t block_size
  *   The number of bytes to read at a time.
  *
- * @return int
- *   1 when it does; otherwise 0, and the reason that was given is printed.
+ * @return bool
+ *   True when it does; otherwise the reason that was given is printed.
  */
-static int gives_records_in_blocks(FILE *stream, const struct limited_text *limited, size_t block_size) {
-  const char *reason = NULL;
-  struct csv_reader *reader = csv_internal_reader_create(stream, limited->text.format, limited->max_record_size, block_size, &reason);
-  int is_as_expected = gives_records(reader, &limited->text);
-  if (is_as_expected == 0) {
-    const char *error = csv_reader_error(reader);
-    printf("Wrong in blocks of %zu bytes; the reason given is \"%s\".\n", block_size, error);
+static bool gives_records_in_blocks(FILE *stream, const struct limited_text *limited, size_t block_size) {
+  struct csv_reader *reader = csv_internal_reader_create(stream, limited->text.format, limited->max_record_size, block_size, NULL);
+  bool is_as_expected = gives_records(reader, &limited->text, limited->status);
+  if (!is_as_expected) {
+    const struct csv_record *record = NULL;
+    struct csv_error error;
+    enum csv_record_status status = csv_read_record(reader, &record, &error);
+    printf("Wrong in blocks of %zu bytes: the last answer is %d, for line %zu: \"%s\".\n", block_size, (int)status, error.line, error.reason);
   }
-  csv_reader_destroy(reader);
+  csv_reader_destroy(&reader);
   return is_as_expected;
 }
 
@@ -276,25 +275,25 @@ static int gives_records_in_blocks(FILE *stream, const struct limited_text *limi
  * @param const struct text_source *source
  *   From where the text comes.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed: 0 or 1.
  */
-static int check_text(const struct limited_text *limited, const struct text_source *source) {
+static size_t check_text(const struct limited_text *limited, const struct text_source *source) {
   char bytes[MAX_TEXT_LENGTH];
   size_t length = copy_case_text(limited->text.text, bytes, sizeof(bytes));
   if (length > sizeof(bytes)) {
-    return unit_test_report(source->subject, 0, "a text is too long for these tests");
+    return unit_test_report(source->subject, "a text is too long for these tests", false);
   }
-  int right_count = 0;
+  size_t right_count = 0;
   for (size_t i = 0; i < BLOCK_SIZE_COUNT; i++) {
     FILE *stream = source->open_stream(bytes, length);
     if (stream == NULL) {
-      return unit_test_report(source->subject, 0, "a text can't be opened");
+      return unit_test_report(source->subject, "a text can't be opened", false);
     }
-    right_count += gives_records_in_blocks(stream, limited, block_sizes[i]);
+    right_count += gives_records_in_blocks(stream, limited, block_sizes[i]) ? 1 : 0;
     fclose(stream);
   }
-  return unit_test_report(source->subject, right_count == BLOCK_SIZE_COUNT, limited->text.name);
+  return unit_test_report(source->subject, limited->text.name, right_count == BLOCK_SIZE_COUNT);
 }
 
 /**
@@ -303,13 +302,14 @@ static int check_text(const struct limited_text *limited, const struct text_sour
  * @param const struct text_source *source
  *   From where the texts come.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_texts(const struct text_source *source) {
-  int failures = 0;
+static size_t check_texts(const struct text_source *source) {
+  size_t failures = 0;
   for (size_t i = 0; i < text_case_count; i++) {
-    const struct limited_text limited = {.max_record_size = SIZE_MAX, .text = text_cases[i]};
+    enum csv_status status = find_expected_status(&text_cases[i]);
+    const struct limited_text limited = {.max_record_size = 0, .text = text_cases[i], .status = status};
     failures += check_text(&limited, source);
   }
   return failures;
@@ -318,12 +318,12 @@ static int check_texts(const struct text_source *source) {
 /**
  * Read each text of the limits' table.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_limits(void) {
-  static const struct text_source file = {"csv_read_record() with a limit", unit_test_open_text};
-  int failures = 0;
+static size_t check_limits(void) {
+  static const struct text_source file = {"csv_read_record() with a limit", unit_test_open_bytes};
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(limited_texts) / sizeof(limited_texts[0]); i++) {
     failures += check_text(&limited_texts[i], &file);
   }
@@ -338,45 +338,45 @@ static int check_limits(void) {
  * @param const char *expected
  *   The answers expected, one digit each.
  *
- * @return int
- *   1 when they are the same; otherwise 0, and the answers are printed.
+ * @return bool
+ *   True when they are the same; otherwise the answers are printed.
  */
-static int has_open_line_when_expected(struct csv_reader *reader, const char *expected) {
+static bool has_open_line_when_expected(struct csv_reader *reader, const char *expected) {
   char answers[MAX_TEXT_LENGTH] = "";
   size_t answer_count = 0;
-  enum csv_status status = CSV_RECORD;
+  enum csv_record_status status = CSV_RECORD;
   while (status == CSV_RECORD && answer_count < sizeof(answers) - 2) {
     answers[answer_count] = csv_reader_has_open_line(reader) ? '1' : '0';
     answer_count++;
     const struct csv_record *record = NULL;
-    status = csv_read_record(reader, &record);
+    status = csv_read_record(reader, &record, NULL);
   }
   answers[answer_count] = csv_reader_has_open_line(reader) ? '1' : '0';
   if (strcmp(answers, expected) == 0) {
-    return 1;
+    return true;
   }
   printf("The answers are %s, and not %s.\n", answers, expected);
-  return 0;
+  return false;
 }
 
 /**
  * Ask for an open line at each place of a file, and without a reader.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_open_lines(void) {
-  int answer = csv_reader_has_open_line(NULL);
-  int failures = unit_test_report("csv_reader_has_open_line()", answer == 0, "the reader is NULL");
+static size_t check_open_lines(void) {
+  bool has_open_line = csv_reader_has_open_line(NULL);
+  size_t failures = unit_test_report("csv_reader_has_open_line()", "the reader is NULL", !has_open_line);
   for (size_t i = 0; i < sizeof(open_line_cases) / sizeof(open_line_cases[0]); i++) {
     FILE *stream = open_text(open_line_cases[i].text);
     if (stream == NULL) {
-      return failures + unit_test_report("csv_reader_has_open_line()", 0, "a temporary file can't be made");
+      return failures + unit_test_report("csv_reader_has_open_line()", "a temporary file can't be made", false);
     }
     struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
-    int is_as_expected = has_open_line_when_expected(reader, open_line_cases[i].expected);
-    failures += unit_test_report("csv_reader_has_open_line()", is_as_expected, open_line_cases[i].name);
-    csv_reader_destroy(reader);
+    bool is_as_expected = has_open_line_when_expected(reader, open_line_cases[i].expected);
+    failures += unit_test_report("csv_reader_has_open_line()", open_line_cases[i].name, is_as_expected);
+    csv_reader_destroy(&reader);
     fclose(stream);
   }
   return failures;
@@ -390,21 +390,22 @@ static int check_open_lines(void) {
  * @param const struct state_machine *machine
  *   The parser's table.
  *
- * @return int
- *   1 when it is; otherwise 0.
+ * @return bool
+ *   True when it is.
  */
-static int is_text_right(const struct text_case *text_case, const struct state_machine *machine) {
+static bool is_text_right(const struct text_case *text_case, const struct state_machine *machine) {
   FILE *stream = open_text(text_case->text);
   if (stream == NULL) {
-    return 0;
+    return false;
   }
-  int is_right = 0;
-  struct csv_reader *reader = csv_reader_create(stream, text_case->format, SIZE_MAX);
+  bool is_right = false;
+  struct csv_reader *reader = csv_reader_create(stream, text_case->format, 0);
   if (reader != NULL) {
     reader->parser.machine = machine;
-    is_right = gives_records(reader, text_case);
+    enum csv_status status = find_expected_status(text_case);
+    is_right = gives_records(reader, text_case, status);
   }
-  csv_reader_destroy(reader);
+  csv_reader_destroy(&reader);
   fclose(stream);
   return is_right;
 }
@@ -415,79 +416,39 @@ static int is_text_right(const struct text_case *text_case, const struct state_m
  *
  * @param const struct state_machine *machine
  *   The parser's table.
+ * @param void *context
+ *   Unused.
  *
- * @return int
- *   1 when each one is; otherwise 0.
+ * @return bool
+ *   True when each one is.
  */
-static int are_texts_right(const struct state_machine *machine) {
+static bool are_texts_right(const struct state_machine *machine, void *context) {
+  (void)context;
   for (size_t i = 0; i < text_case_count; i++) {
     if (!is_text_right(&text_cases[i], machine)) {
-      return 0;
+      return false;
     }
   }
-  return 1;
-}
-
-/**
- * Tell whether a change of the table is one that no caller can see.
- *
- * @param const struct state_machine_change *change
- *   The change.
- *
- * @return int
- *   1 when it is in the list; otherwise 0.
- */
-static int is_quiet(const struct state_machine_change *change) {
-  for (size_t i = 0; i < sizeof(quiet_changes) / sizeof(quiet_changes[0]); i++) {
-    const struct quiet_change *quiet = &quiet_changes[i];
-    if (change->state == (int)quiet->state && change->event == (int)quiet->kind && change->transition.action == (int)quiet->action) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
-/**
- * Change one entry of the parser's table, and see whether the texts notice it.
- *
- * @param size_t number
- *   Which change, from 0.
- *
- * @return int
- *   1 when they notice a change that a caller can see, or don't notice a quiet one;
- *   otherwise 0, and the change is printed.
- */
-static int is_change_right(size_t number) {
-  struct state_machine_transition entries[CSV_STATE_COUNT * CSV_KIND_COUNT];
-  const struct state_machine_room room = {.entries = entries, .entry_count = sizeof(entries) / sizeof(entries[0])};
-  struct state_machine_change change;
-  if (state_machine_make_change(&csv_internal_machine, number, &room, &change) != 0) {
-    printf("Change %zu can't be made.\n", number);
-    return 0;
-  }
-  int is_noticed = !are_texts_right(&change.machine);
-  if (is_noticed != is_quiet(&change)) {
-    return 1;
-  }
-  printf("State %d, kind %d, action %d, next state %d: noticed %d.\n", change.state, change.event, change.transition.action, change.transition.next_state, is_noticed);
-  return 0;
+  return true;
 }
 
 /**
  * Change each entry of the parser's table in every way.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_changed_tables(void) {
-  int is_right = are_texts_right(&csv_internal_machine);
-  int failures = unit_test_report("csv_internal_machine", is_right, "every text, with the table as it is");
-  size_t change_count = state_machine_count_changes(&csv_internal_machine);
-  size_t right_count = 0;
-  for (size_t i = 0; i < change_count; i++) {
-    right_count += (size_t)is_change_right(i);
+static size_t check_changed_tables(void) {
+  bool is_right = are_texts_right(&csv_internal_machine, NULL);
+  size_t failures = unit_test_report("csv_internal_machine", "every text, with the table as it is", is_right);
+  const struct state_machine_trial trial = {.passes = are_texts_right, .quiet_changes = quiet_changes, .quiet_count = sizeof(quiet_changes) / sizeof(quiet_changes[0])};
+  struct state_machine_transition room[CSV_STATE_COUNT][CSV_KIND_COUNT];
+  struct state_machine_finding finding = state_machine_try_changes(&csv_internal_machine, &trial, &room[0][0], sizeof(room));
+  if (finding.status != STATE_MACHINE_OK) {
+    const char *text = state_machine_status_text(finding.status);
+    printf("State %zu, kind %zu, action %d, next state %zu: %s\n", finding.state, finding.event, finding.transition.action, finding.transition.next_state, text);
   }
-  return failures + unit_test_report("csv_internal_machine", change_count > 0 && right_count == change_count, "the texts notice each change of an entry that a caller can see");
+  return failures + unit_test_report("csv_internal_machine", "the texts notice each change of an entry that a caller can see", finding.status == STATE_MACHINE_OK);
 }
 
 /**
@@ -498,28 +459,28 @@ static int check_changed_tables(void) {
  * @param const char *name
  *   Why it has to be NULL.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed: 0 or 1.
  */
-static int check_no_reader(struct csv_reader *reader, const char *name) {
-  int failures = unit_test_report("csv_reader_create()", reader == NULL, name);
-  csv_reader_destroy(reader);
+static size_t check_no_reader(struct csv_reader *reader, const char *name) {
+  size_t failures = unit_test_report("csv_reader_create()", name, reader == NULL);
+  csv_reader_destroy(&reader);
   return failures;
 }
 
 /**
  * Check the arguments that csv_reader_create() refuses.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_refused_readers(void) {
+static size_t check_refused_readers(void) {
   FILE *stream = open_text("a\n");
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, "a temporary file can't be made", false);
   }
   struct csv_reader *reader = csv_reader_create(NULL, NULL, 1);
-  int failures = check_no_reader(reader, "the stream is NULL");
+  size_t failures = check_no_reader(reader, "the stream is NULL");
   const struct csv_format format = {.delimiter = '"', .quote = '"'};
   reader = csv_reader_create(stream, &format, 1);
   failures += check_no_reader(reader, "the format is refused");
@@ -530,16 +491,15 @@ static int check_refused_readers(void) {
 /**
  * Read without a reader.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_missing_reader(void) {
+static size_t check_missing_reader(void) {
   struct reading reading;
   read_to_end(NULL, NULL, &reading);
-  int is_as_expected = reading.status == CSV_FAILURE && reading.record == NULL;
-  int failures = unit_test_report(SUBJECT, is_as_expected, "the reader is NULL");
-  const char *error = csv_reader_error(NULL);
-  return failures + unit_test_text("the reason when the reader is NULL", error, "there is no reader");
+  bool is_as_expected = reading.status == CSV_RECORD_FAILED && reading.record == NULL && reading.error.status == CSV_BAD_ARGUMENT;
+  size_t failures = unit_test_report(SUBJECT, "the reader is NULL", is_as_expected);
+  return failures + unit_test_text("the reason when the reader is NULL", reading.error.reason, "there is no reader");
 }
 
 /**
@@ -548,37 +508,39 @@ static int check_missing_reader(void) {
  * @param struct csv_reader *reader
  *   A reader over a file that isn't empty.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_missing_record(struct csv_reader *reader) {
-  enum csv_status status = csv_read_record(reader, NULL);
-  int failures = unit_test_report(SUBJECT, status == CSV_FAILURE, "record_out is NULL");
-  const char *error = csv_reader_error(reader);
-  failures += unit_test_text("the reason when record_out is NULL", error, "there is nowhere to put the record");
-  struct reading reading;
-  read_to_end(reader, NULL, &reading);
-  int is_as_expected = reading.status == CSV_FAILURE && reading.record == NULL;
-  return failures + unit_test_report(SUBJECT, is_as_expected, "a call after record_out was NULL");
+static size_t check_missing_record(struct csv_reader *reader) {
+  struct csv_error error;
+  enum csv_record_status status = csv_read_record(reader, NULL, &error);
+  size_t failures = unit_test_report(SUBJECT, "record_out is NULL", status == CSV_RECORD_FAILED && error.status == CSV_BAD_ARGUMENT);
+  failures += unit_test_text("the reason when record_out is NULL", error.reason, "there is nowhere to put the record");
+  static const struct text_case whole = {.record_count = 2, .expected = "1[a] 2[b]", .error = ""};
+  bool is_as_expected = gives_records(reader, &whole, CSV_OK);
+  return failures + unit_test_report(SUBJECT, "a call after record_out was NULL gives the first record", is_as_expected);
 }
 
 /**
  * Use a file after its reader is gone.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_file_after_the_reader(void) {
+static size_t check_file_after_the_reader(void) {
   FILE *stream = open_text("a\nb\n");
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, "a temporary file can't be made", false);
   }
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  int failures = check_missing_record(reader);
-  csv_reader_destroy(reader);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+  size_t failures = check_missing_record(reader);
+  csv_reader_destroy(&reader);
+  failures += unit_test_report("csv_reader_destroy()", "the pointer of the caller is NULL afterwards", reader == NULL);
+  csv_reader_destroy(&reader);
+  csv_reader_destroy(NULL);
   int seek_status = fseek(stream, 0, SEEK_SET);
   int first_byte = fgetc(stream);
-  failures += unit_test_report("csv_reader_destroy()", seek_status == 0 && first_byte == 'a', "the file stays open");
+  failures += unit_test_report("csv_reader_destroy()", "the file stays open", seek_status == 0 && first_byte == 'a');
   fclose(stream);
   return failures;
 }
@@ -588,26 +550,26 @@ static int check_file_after_the_reader(void) {
  * when it was created before, drops the byte-order mark there, and leaves nothing for a
  * second reader.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_start_in_a_file(void) {
+static size_t check_start_in_a_file(void) {
   static const struct text_case behind_the_line = {.record_count = 2, .expected = "1[a] 2[b]", .error = ""};
   static const struct text_case nothing = {.record_count = 0, .expected = "", .error = ""};
   FILE *stream = open_text("x\n\xEF\xBB\xBF" "a\nb\n");
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
+    return unit_test_report(SUBJECT, "a temporary file can't be made", false);
   }
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  (void)fgetc(stream);
-  (void)fgetc(stream);
-  int is_as_expected = gives_records(reader, &behind_the_line);
-  int failures = unit_test_report(SUBJECT, is_as_expected, "a reader begins where the stream stands at its first record");
-  csv_reader_destroy(reader);
-  reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  is_as_expected = gives_records(reader, &nothing);
-  failures += unit_test_report(SUBJECT, is_as_expected, "a second reader finds the end");
-  csv_reader_destroy(reader);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+  (void)fgetc(stream); // The letter x is read away.
+  (void)fgetc(stream); // So is its line break.
+  bool is_as_expected = gives_records(reader, &behind_the_line, CSV_OK);
+  size_t failures = unit_test_report(SUBJECT, "a reader begins where the stream stands at its first record", is_as_expected);
+  csv_reader_destroy(&reader);
+  reader = csv_reader_create(stream, NULL, 0);
+  is_as_expected = gives_records(reader, &nothing, CSV_OK);
+  failures += unit_test_report(SUBJECT, "a second reader finds the end", is_as_expected);
+  csv_reader_destroy(&reader);
   fclose(stream);
   return failures;
 }
@@ -620,18 +582,17 @@ static int check_start_in_a_file(void) {
  * @param size_t block_size
  *   The number of bytes to read at a time.
  *
- * @return int
- *   1 when it does; otherwise 0.
+ * @return bool
+ *   True when it does.
  */
-static int sees_lost_file(const struct limited_text *lost, size_t block_size) {
-  size_t length = strlen(lost->text.text);
+static bool sees_lost_file(const struct limited_text *lost, size_t block_size) {
   int writing_end = -1;
-  FILE *stream = unit_test_open_unfinished_pipe(lost->text.text, length, &writing_end);
+  FILE *stream = unit_test_open_unfinished_pipe(lost->text.text, &writing_end);
   if (stream == NULL) {
     printf("The pipe can't be opened.\n");
-    return 0;
+    return false;
   }
-  int is_seen = gives_records_in_blocks(stream, lost, block_size);
+  bool is_seen = gives_records_in_blocks(stream, lost, block_size);
   fclose(stream);
   close(writing_end);
   return is_seen;
@@ -641,17 +602,17 @@ static int sees_lost_file(const struct limited_text *lost, size_t block_size) {
  * Lose a file in the two places where it can happen. After a whole record, a file that
  * was cut short looks like one that ends there.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_lost_files(void) {
-  int failures = 0;
+static size_t check_lost_files(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(lost_files) / sizeof(lost_files[0]); i++) {
-    int right_count = 0;
+    size_t right_count = 0;
     for (size_t j = 0; j < BLOCK_SIZE_COUNT; j++) {
-      right_count += sees_lost_file(&lost_files[i], block_sizes[j]);
+      right_count += sees_lost_file(&lost_files[i], block_sizes[j]) ? 1 : 0;
     }
-    failures += unit_test_report(SUBJECT, right_count == BLOCK_SIZE_COUNT, lost_files[i].text.name);
+    failures += unit_test_report(SUBJECT, lost_files[i].text.name, right_count == BLOCK_SIZE_COUNT);
   }
   return failures;
 }
@@ -660,25 +621,30 @@ static int check_lost_files(void) {
  * Lose a file inside a record, give it back, and go on reading. What comes after the hole
  * must not become the rest of the record before it.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_file_that_comes_back(void) {
+static size_t check_file_that_comes_back(void) {
   int writing_end = -1;
-  FILE *stream = unit_test_open_unfinished_pipe("abcd\nef", 7, &writing_end);
+  FILE *stream = unit_test_open_unfinished_pipe("abcd\nef", &writing_end);
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a pipe can't be made");
+    return unit_test_report(SUBJECT, "a pipe can't be made", false);
   }
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
   const struct csv_record *record = NULL;
-  enum csv_status status = csv_read_record(reader, &record);
-  int failures = unit_test_report(SUBJECT, status == CSV_RECORD, "a record before the hole");
+  struct csv_error error;
+  enum csv_record_status status = csv_read_record(reader, &record, &error);
+  size_t failures = unit_test_report(SUBJECT, "a record before the hole", status == CSV_RECORD);
   ssize_t written_length = write(writing_end, "gh\n", 3);
-  status = csv_read_record(reader, &record);
-  failures += unit_test_report(SUBJECT, written_length == 3 && status == CSV_FAILURE, "a file that comes back stays refused");
-  const char *error = csv_reader_error(reader);
-  failures += unit_test_text("the reason when a file comes back", error, "line 2: the file can't be read");
-  csv_reader_destroy(reader);
+  status = csv_read_record(reader, &record, &error);
+  failures += unit_test_report(SUBJECT, "a file that comes back stays refused", written_length == 3 && status == CSV_RECORD_FAILED);
+  char text[CSV_ERROR_TEXT_SIZE];
+  csv_error_text(&error, text);
+  failures += unit_test_text("the reason when a file comes back", text, "line 2: the file can't be read");
+
+  // The other end of the pipe is open and empty, so a read would have to wait.
+  failures += unit_test_int("the number of the system when a file can't be read", error.system_error, EAGAIN);
+  csv_reader_destroy(&reader);
   fclose(stream);
   close(writing_end);
   return failures;
@@ -687,27 +653,54 @@ static int check_file_that_comes_back(void) {
 /**
  * Read a stream with an error from before, and read it again after clearerr().
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_old_error(void) {
+static size_t check_old_error(void) {
   static const struct text_case refused = {.record_count = 0, .expected = "", .error = "line 1: the file can't be read"};
   static const struct text_case whole = {.record_count = 2, .expected = "1[a] 2[b]", .error = ""};
   FILE *stream = open_text_with_error("a\nb\n");
   if (stream == NULL) {
-    return unit_test_report(SUBJECT, 0, "a pipe can't be made");
+    return unit_test_report(SUBJECT, "a pipe can't be made", false);
   }
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  int is_as_expected = gives_records(reader, &refused);
-  int failures = unit_test_report(SUBJECT, is_as_expected, "a stream with an old error gives no record");
-  csv_reader_destroy(reader);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+  bool is_as_expected = gives_records(reader, &refused, CSV_READ_FAILED);
+  size_t failures = unit_test_report(SUBJECT, "a stream with an old error gives no record", is_as_expected);
+  const struct csv_record *record = NULL;
+  struct csv_error error = {.system_error = 7};
+  enum csv_record_status status = csv_read_record(reader, &record, &error);
+  failures += unit_test_report(SUBJECT, "an old error has no number of the system", status == CSV_RECORD_FAILED && error.system_error == 0);
+  csv_reader_destroy(&reader);
   clearerr(stream);
-  reader = csv_reader_create(stream, NULL, SIZE_MAX);
-  is_as_expected = gives_records(reader, &whole);
-  failures += unit_test_report(SUBJECT, is_as_expected, "after clearerr(), nothing of the text is lost");
-  csv_reader_destroy(reader);
+  reader = csv_reader_create(stream, NULL, 0);
+  is_as_expected = gives_records(reader, &whole, CSV_OK);
+  failures += unit_test_report(SUBJECT, "after clearerr(), nothing of the text is lost", is_as_expected);
+  csv_reader_destroy(&reader);
   fclose(stream);
   return failures;
+}
+
+/**
+ * Read a stream that was set to wide characters. Without the refusal, it would read like an
+ * empty file.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_wide_stream(void) {
+  static const struct text_case refused = {.record_count = 0, .expected = "", .error = "the stream was set to wide characters"};
+
+  // Nobody has used this stream yet, so it can still be set.
+  FILE *stream = unit_test_open_pipe("a\nb\n");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, "a pipe can't be made", false);
+  }
+  int orientation = fwide(stream, 1);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+  bool is_as_expected = gives_records(reader, &refused, CSV_BAD_ARGUMENT);
+  csv_reader_destroy(&reader);
+  fclose(stream);
+  return unit_test_report(SUBJECT, "a stream that was set to wide characters is refused", orientation > 0 && is_as_expected);
 }
 
 /**
@@ -720,17 +713,17 @@ static int check_old_error(void) {
  * @param struct reading *reading
  *   Receives what the reader gave.
  *
- * @return int
- *   1 when the file is read to its end, or refused with a reason; otherwise 0.
+ * @return bool
+ *   True when the file is read to its end, or refused with a reason.
  */
-static int reads_file(FILE *stream, FILE *copy, struct reading *reading) {
-  struct csv_reader *reader = csv_reader_create(stream, NULL, SIZE_MAX);
+static bool reads_file(FILE *stream, FILE *copy, struct reading *reading) {
+  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
   if (reader == NULL) {
-    return 0;
+    return false;
   }
   read_to_end(reader, copy, reading);
-  int has_right_end = is_ended(reader, reading);
-  csv_reader_destroy(reader);
+  bool has_right_end = is_ended(reader, reading);
+  csv_reader_destroy(&reader);
   return has_right_end;
 }
 
@@ -743,20 +736,20 @@ static int reads_file(FILE *stream, FILE *copy, struct reading *reading) {
  * @param FILE *copy
  *   An empty file.
  *
- * @return int
- *   1 when it is right; otherwise 0.
+ * @return bool
+ *   True when it is right.
  */
-static int is_refused_or_comes_back(FILE *stream, FILE *copy) {
+static bool is_refused_or_comes_back(FILE *stream, FILE *copy) {
   struct reading first;
   if (!reads_file(stream, copy, &first)) {
-    return 0;
+    return false;
   }
-  if (first.status == CSV_FAILURE) {
-    return 1;
+  if (first.status == CSV_RECORD_FAILED) {
+    return true;
   }
   struct reading second;
-  if (first.copy_status != 0 || fseek(copy, 0, SEEK_SET) != 0 || !reads_file(copy, NULL, &second)) {
-    return 0;
+  if (first.copy_status != CSV_OK || fseek(copy, 0, SEEK_SET) != 0 || !reads_file(copy, NULL, &second)) {
+    return false;
   }
   return second.status == CSV_END && is_same_description(&first.description, &second.description);
 }
@@ -771,26 +764,26 @@ static int is_refused_or_comes_back(FILE *stream, FILE *copy) {
  * @param void *context
  *   Unused.
  *
- * @return int
- *   0 when the copy was read as it should be; otherwise 1.
+ * @return bool
+ *   True when the copy was read as it should be.
  */
-static int check_damaged_copy(const char *text, size_t length, void *context) {
+static bool is_damaged_copy_right(const char *text, size_t length, void *context) {
   (void)context;
-  FILE *stream = unit_test_open_text(text, length);
-  FILE *copy = unit_test_open_text("", 0);
-  int is_right = 0;
+  FILE *stream = unit_test_open_bytes(text, length);
+  FILE *copy = unit_test_open_text("");
+  bool is_right = false;
   if (stream != NULL && copy != NULL) {
     is_right = is_refused_or_comes_back(stream, copy);
   }
   int close_status = close_files(stream, copy);
-  return (is_right != 0 && close_status == 0) ? 0 : 1;
+  return is_right && close_status == 0;
 }
 
 /** {@inheritdoc} */
-int run_reader_unit_tests(void) {
-  static const struct text_source file = {"csv_read_record() from a file", unit_test_open_text};
-  static const struct text_source pipe = {"csv_read_record() from a pipe", unit_test_open_pipe};
-  int failures = check_texts(&file);
+size_t run_reader_unit_tests(void) {
+  static const struct text_source file = {"csv_read_record() from a file", unit_test_open_bytes};
+  static const struct text_source pipe = {"csv_read_record() from a pipe", unit_test_open_pipe_bytes};
+  size_t failures = check_texts(&file);
   failures += check_texts(&pipe);
   failures += check_limits();
   failures += check_open_lines();
@@ -803,7 +796,8 @@ int run_reader_unit_tests(void) {
   failures += check_lost_files();
   failures += check_file_that_comes_back();
   failures += check_old_error();
+  failures += check_wide_stream();
   printf("With every damaged copy:\n");
-  failures += unit_test_damaged_texts("every damaged copy of a table", damaged_table, damaged_table_length, check_damaged_copy, NULL);
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  failures += unit_test_damaged_texts("every damaged copy of a table", damaged_table, damaged_table_length, is_damaged_copy_right, NULL);
+  return failures;
 }

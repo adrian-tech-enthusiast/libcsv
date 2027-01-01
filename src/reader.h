@@ -21,7 +21,9 @@
 #ifndef READER_H
 #define READER_H
 
+#include <stdbool.h>
 #include <stdio.h>
+#include "../include/csv_reader.h"
 #include "parser.h"
 
 /**
@@ -71,49 +73,48 @@ struct csv_reader {
   size_t block_position;
 
   /**
-   * 1 once the first block was read; otherwise 0.
+   * True once the first block was read.
    *
-   * @var int is_started.
+   * @var bool is_started.
    */
-  int is_started;
+  bool is_started;
 
   /**
-   * 1 once the file gave fewer bytes than it was asked for: it has ended, or it
-   * can't be read. Otherwise 0.
+   * True once the file gave fewer bytes than it was asked for: it has ended, or it can't be read.
    *
-   * @var int is_exhausted.
+   * @var bool is_exhausted.
    */
-  int is_exhausted;
+  bool is_exhausted;
 
   /**
-   * The parser, with the record.
+   * What errno had after the last read. It says something only when the stream has an error.
+   *
+   * @var int system_error.
+   */
+  int system_error;
+
+  /**
+   * The parser, with the record. Its error is the one of the reader too.
    *
    * @var struct csv_parser parser.
    */
   struct csv_parser parser;
 
   /**
-   * 1 once the end of the file ended a record, and no line break did; otherwise 0. No record
-   * comes behind that one, so it stays.
+   * True once the end of the file ended a record, and no line break did. No record comes behind
+   * that one, so it stays.
    *
-   * @var int has_open_line.
+   * @var bool has_open_line.
    */
-  int has_open_line;
+  bool has_open_line;
 
   /**
-   * The last answer. CSV_END and CSV_FAILURE stay. CSV_RECORD means that the reader can go on,
-   * so it is the first value too, before any record.
+   * The last answer. CSV_END and CSV_RECORD_FAILED stay. CSV_RECORD means that the reader can go
+   * on, so it is the first value too, before any record.
    *
-   * @var enum csv_status status.
+   * @var enum csv_record_status status.
    */
-  enum csv_status status;
-
-  /**
-   * The reason of the refusal; empty without one.
-   *
-   * @var char error[CSV_REASON_SIZE].
-   */
-  char error[CSV_REASON_SIZE];
+  enum csv_record_status status;
 };
 
 /**
@@ -130,13 +131,13 @@ struct csv_reader {
  *   The number of bytes to read at a time, at least 1: CSV_READER_BLOCK_SIZE, or a small
  *   number in a test, so that a block ends anywhere in a record. The first block has room
  *   for the byte-order mark, whatever the size.
- * @param const char **reason_out
+ * @param struct csv_error *error
  *   Receives the reason when the format is refused or there is no memory left; otherwise it
- *   stays as it is.
+ *   stays as it is. It may be NULL.
  *
  * @return struct csv_reader*
- *   The reader, which csv_reader_destroy() frees; NULL with a reason.
+ *   The reader, which csv_reader_destroy() frees; NULL after a refusal.
  */
-struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size, const char **reason_out);
+struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, size_t block_size, struct csv_error *error);
 
 #endif // READER_H

@@ -17,7 +17,8 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
   with an LF or a CRLF, the last one also with nothing, and a UTF-8 byte-order mark at the start is
   dropped.
 - **Nothing skipped in silence:** a quote that never closes, text after a closing quote, a zero
-  byte, or a record over your limit ends the reading with a reason that names the line.
+  byte, or a record over your limit ends the reading with an error: its kind, its line and its
+  reason.
 - **Large files:** a file is read in blocks, and the memory follows the longest record, not the
   file.
 - **Quotes only where they are needed:** `csv_write_record()` writes one record, and quotes a field
@@ -62,15 +63,16 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.3.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.8.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.8.0) or later | finds the byte-order mark, cuts a long name at a whole character, and tells whether each text is there |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.1.1) or later | cuts a long text at a whole character, and tells whether each text is there |
 
-The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
-that uses libcsv doesn't need it:
+The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
+that uses libcsv doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.9.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.9.0) or later | gives the larger one of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | gives the larger one of two sizes |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | finds the byte-order mark, and takes the control characters out of a name |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
@@ -85,12 +87,15 @@ The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
 these commands install version 4.2.0:
 
-1. Download the library and its header:
+1. Download the library and its headers:
 
    ```bash
    VERSION=v4.2.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so -o /usr/local/lib/libcsv.so
-   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libcsv/$VERSION/include/csv.h -o /usr/local/include/csv.h
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so.4 -o /usr/local/lib/libcsv.so.4
+   sudo ln -sf libcsv.so.4 /usr/local/lib/libcsv.so
+   for header in csv csv_format csv_reader csv_record csv_status_codes csv_table csv_writer; do
+     sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libcsv/$VERSION/include/$header.h -o /usr/local/include/$header.h
+   done
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
@@ -122,20 +127,22 @@ int main(void) {
     return EXIT_FAILURE;
   }
   const struct csv_record *record = NULL;
-  enum csv_status status = csv_read_record(reader, &record);
+  struct csv_error error;
+  enum csv_record_status status = csv_read_record(reader, &record, &error);
   while (status == CSV_RECORD) {
     printf("Line %zu:", record->line_number);
     for (size_t i = 0; i < record->field_count; i++) {
       printf(" [%s]", record->fields[i]);
     }
     printf("\n");
-    status = csv_read_record(reader, &record);
+    status = csv_read_record(reader, &record, &error);
   }
-  if (status == CSV_FAILURE) {
-    const char *reason = csv_reader_error(reader);
-    fprintf(stderr, "Error: %s.\n", reason);
+  if (status == CSV_RECORD_FAILED) {
+    char text[CSV_ERROR_TEXT_SIZE];
+    csv_error_text(&error, text);
+    fprintf(stderr, "Error: %s.\n", text);
   }
-  csv_reader_destroy(reader);
+  csv_reader_destroy(&reader);
   return (status == CSV_END) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
@@ -162,6 +169,9 @@ Error: line 5: the quote that opens here never closes.
 
 - **A record is valid until the next call.** The reader uses its memory again, so copy what you
   keep.
+- **The error has its parts:** `error.status` is the kind, `error.line` the line, `error.reason` the
+  sentence without the line, and `error.system_error` the system's number for a read that failed.
+  `csv_error_text()` makes one sentence of them.
 - **An empty line is a record with no fields.** Rows may have different lengths: how many fields a
   row must have is your program's rule.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
@@ -184,27 +194,25 @@ small table, then reads it back row by row:
  *
  * @param const struct csv_record *row
  *   The row.
+ * @param struct csv_error *error
+ *   Receives the reason of a refusal. The library knows the line.
  * @param void *context
  *   The context, unused.
- * @param char reason[CSV_REASON_SIZE]
- *   Receives the reason of a refusal.
  *
- * @return int
- *   0 when the row is printed; 1 when it is refused.
+ * @return enum csv_status
+ *   CSV_OK when the row is printed; CSV_CALLBACK_FAILED when it is refused.
  */
-static int print_row(const struct csv_record *row, void *context, char reason[CSV_REASON_SIZE]) {
+static enum csv_status print_row(const struct csv_record *row, struct csv_error *error, void *context) {
   (void)context;
   if (row->lengths[0] == 0) {
-    // The library writes the line in front of it.
-    (void)snprintf(reason, CSV_REASON_SIZE, "the city has no name");
-    return 1;
+    return csv_refuse_row(error, "the city has no name");
   }
   printf("Line %zu:", row->line_number);
   for (size_t i = 0; i < row->field_count; i++) {
     printf(" [%s]", row->fields[i]);
   }
   printf("\n");
-  return 0;
+  return CSV_OK;
 }
 
 int main(void) {
@@ -216,22 +224,26 @@ int main(void) {
   const char *header[] = {"city", "country"};
   const char *row[] = {"Quito", "Ecuador"};
 
-  // NULL is a comma and a double quote.
-  int status = csv_write_record(stream, NULL, header, 2);
-  status += csv_write_record(stream, NULL, row, 2);
+  // NULL is a comma and a double quote. After a write that failed, the next one is refused too.
+  enum csv_status status = csv_write_record(stream, NULL, header, 2, NULL);
+  if (status == CSV_OK) {
+    status = csv_write_record(stream, NULL, row, 2, NULL);
+  }
 
   // Back to the start. What is still in the buffer is written here, and that can fail too.
-  if (status != 0 || fseek(stream, 0, SEEK_SET) != 0) {
+  if (status != CSV_OK || fseek(stream, 0, SEEK_SET) != 0) {
     fclose(stream);
     fprintf(stderr, "Error: the table can't be written.\n");
     return EXIT_FAILURE;
   }
   const struct csv_table table = {.columns = header, .column_count = 2, .visit_row = print_row};
-  char reason[CSV_REASON_SIZE];
-  int read_status = csv_read_table(stream, &table, reason);
+  struct csv_error error;
+  status = csv_read_table(stream, &table, &error);
   fclose(stream);
-  if (read_status != 0) {
-    fprintf(stderr, "Error: %s.\n", reason);
+  if (status != CSV_OK) {
+    char text[CSV_ERROR_TEXT_SIZE];
+    csv_error_text(&error, text);
+    fprintf(stderr, "Error: %s.\n", text);
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;
@@ -244,33 +256,38 @@ It prints:
 Line 2: [Quito] [Ecuador]
 ```
 
-A row that does not match the header, or a header that is not the one given, ends the reading with a
-reason in `reason`, such as `line 3: it has 2 fields, and the header has 3` or
-`line 1: the header field 2 is "land", and "country" is expected`. The table can have a limit for
-its records too, in its `max_record_size`. Without one, a quote that is missing makes the rest of
-the file one field in memory.
+A row that doesn't fit the header ends the reading with `CSV_WRONG_FORM`, and its error gives a
+sentence such as `line 3: it has 2 fields, and the header has 3`. A header that isn't the one given
+ends it with `CSV_WRONG_HEADER`: the file is a table of another kind or version, and the sentence
+is `line 1: the header field 2 is "land", and "country" is expected`. A row that your function
+refuses ends it with `CSV_CALLBACK_FAILED`. The table can have a limit for its records too, in its
+`max_record_size`. Without one, a quote that is missing makes the rest of the file one field in
+memory.
 
 A file that your own program wrote ends with a line break. When it doesn't, it was cut off, and
-`12.5` in its last field can be the beginning of `12.57`. With `.needs_last_line_break = 1` in the
-table, such a file is refused: `line 7: the file ends without a line break, so it can be cut off`.
+`12.5` in its last field can be the beginning of `12.57`. With `.needs_last_line_break = true` in
+the table, such a file is refused with `CSV_OPEN_LINE`:
+`line 7: the file ends without a line break, so it can be cut off`.
 
 To read one record that is in memory already:
 
 ```c
 const char *text = "3.5,\"4,5\"";
 size_t length = strlen(text);
-char text_reason[CSV_REASON_SIZE];
-struct csv_record *point = csv_parse_record(text, length, NULL, text_reason);
-if (point == NULL) {
-  fprintf(stderr, "Error: %s.\n", text_reason);
-} else {
+struct csv_record *point = NULL;
+struct csv_error point_error;
+enum csv_status point_status = csv_parse_record(text, length, NULL, &point, &point_error);
+if (point_status == CSV_OK) {
   printf("%s and %s\n", point->fields[0], point->fields[1]);
+} else {
+  fprintf(stderr, "Error: %s.\n", point_error.reason);
 }
-csv_record_destroy(point);
+csv_record_destroy(&point);
 ```
 
-It gives NULL when the text is wrong, holds more than one record, or there is no memory left. The
-reason says which of them it was, and names the line of a mistake in the text.
+It gives `CSV_WRONG_FORM` when the text is wrong or holds more than one record, and `CSV_NO_MEMORY`
+when there is no memory left. `csv_record_destroy()` sets your pointer to `NULL`, so nobody uses the
+record by mistake.
 
 ### Example: write a table
 
@@ -284,10 +301,14 @@ int main(void) {
   const char *row[] = {"Quito", "Ecuador", "high, and \"always spring\""};
 
   // NULL is a comma and a double quote.
-  int status = csv_write_record(stdout, NULL, header, 3);
-  status += csv_write_record(stdout, NULL, row, 3);
-  if (status != 0) {
-    fprintf(stderr, "Error: the table can't be written.\n");
+  int system_error = 0;
+  enum csv_status status = csv_write_record(stdout, NULL, header, 3, &system_error);
+  if (status == CSV_OK) {
+    status = csv_write_record(stdout, NULL, row, 3, &system_error);
+  }
+  if (status != CSV_OK) {
+    const char *sentence = csv_status_text(status);
+    fprintf(stderr, "Error: %s The system's number is %d.\n", sentence, system_error);
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;
@@ -306,8 +327,11 @@ For another format, give the two characters:
 ```c
 struct csv_format format = {.delimiter = ';', .quote = '"'};
 const char *prices[] = {"1,50", "2,75"};
-int prices_status = csv_write_record(stdout, &format, prices, 2);
+enum csv_status prices_status = csv_write_record(stdout, &format, prices, 2, NULL);
 ```
+
+A program that takes the two characters from its user asks `csv_check_format()` first, and can say
+that they are wrong before it opens a file.
 
 The library doesn't open or close files. A stream that has an error already is refused, for reading
 and for writing, until your program calls `clearerr()`. When you close one that you wrote, check
@@ -331,29 +355,33 @@ gcc -o my_program my_program.c libcsv.a libstr.a liballocator.a
 
 ## API
 
-Each function is described in [`include/csv.h`](include/csv.h):
+`csv.h` includes the other headers, and each of them can stand alone. Each function is described
+where it stands:
 
-| Function | What it does |
-|---|---|
-| `csv_reader_create()`, `csv_reader_destroy()` | make a reader over an open file, and free it |
-| `csv_read_record()` | gives the next record of the file |
-| `csv_reader_has_open_line()` | tells whether the last line has no line break |
-| `csv_reader_error()` | says why the file was refused, and on which line |
-| `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
-| `csv_write_record()` | writes one record, and ends its line |
-| `csv_read_table()` | reads a table whose header is known, row by row |
+| Header | Function | What it does |
+|---|---|---|
+| [`csv_reader.h`](include/csv_reader.h) | `csv_reader_create()`, `csv_reader_destroy()` | make a reader over an open file, and free it |
+| | `csv_read_record()` | gives the next record of the file |
+| | `csv_reader_has_open_line()` | tells whether the last line has no line break |
+| [`csv_record.h`](include/csv_record.h) | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
+| [`csv_table.h`](include/csv_table.h) | `csv_read_table()` | reads a table whose header is known, row by row |
+| | `csv_refuse_row()` | refuses a row with a sentence, in your function for the rows |
+| [`csv_writer.h`](include/csv_writer.h) | `csv_write_record()` | writes one record, and ends its line |
+| [`csv_format.h`](include/csv_format.h) | `csv_check_format()` | tells whether a delimiter and a quote can be used |
+| [`csv_status_codes.h`](include/csv_status_codes.h) | `csv_error_text()` | makes one sentence of an error and its line |
+| | `csv_status_text()` | gives the sentence for a status |
 
 ## How it is built
 
-Each file of `src/` is one part, and each one calls only those above it. The first five are for the
-library itself:
+Each file of `src/` is one part, and each one calls only those above it:
 
 | File | What it does |
 |---|---|
+| `status_codes.c` | has the sentence of each status |
+| `error.c` | fills the error of a call, and makes one sentence of it |
 | `rules.c` | has the rules of CSV as one table: what each kind of byte does in each state |
 | `format.c` | checks the delimiter and the quote |
-| `refusal.c` | says why a text is refused, and on which line |
-| `record.c` | has the memory of a record, which grows with it. A program calls only `csv_record_destroy()` of it |
+| `record.c` | has the memory of a record, which grows with it, and frees it |
 | `parser.c` | takes the bytes of a text one after another, and tells when a record is complete |
 | `parse_record.c` | reads the one record of a text |
 | `reader.c` | reads a file in blocks, and gives its records one after another |
@@ -363,8 +391,8 @@ library itself:
 So `csv_read_table()` in `read_table.c` creates a reader, and checks each record that comes back.
 `reader.c` reads the file in blocks, and hands the bytes to `parser.c`. That looks up in `rules.c`
 what each byte does, and lets `record.c` keep it. When the rules have no place for a byte,
-`refusal.c` writes why, and the reading ends. `csv_parse_record()` goes the same way without a
-reader. `csv_write_record()` needs only `format.c`.
+`parser.c` says why in its error, and the reading ends. `csv_parse_record()` goes the same way
+without a reader. `csv_write_record()` needs only `format.c`.
 
 ## Upgrading
 

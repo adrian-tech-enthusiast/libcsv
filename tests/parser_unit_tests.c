@@ -18,8 +18,10 @@
  * @brief The tests of the parser's table: whether it is complete, and where a text may end.
  */
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <state_machine_check.h>
 #include <test.h>
 #include "../src/parser.h"
 #include "../src/rules.h"
@@ -29,63 +31,64 @@
  * Check the table of the parser: no entry is missing or wrong, and from each state a
  * record can still end.
  *
- * @return int
+ * @return size_t
  *   0 when it has no problem; otherwise 1.
  */
-static int check_machine(void) {
-  unsigned char marks[CSV_STATE_COUNT];
-  struct state_machine_finding finding = state_machine_check(&csv_internal_machine, marks, sizeof(marks));
-  if (finding.problem != STATE_MACHINE_NO_PROBLEM) {
-    printf("Problem %d in state %d, with the kind %d.\n", (int)finding.problem, finding.state, finding.event);
+static size_t check_machine(void) {
+  struct state_machine_transition room[CSV_STATE_COUNT][CSV_KIND_COUNT];
+  struct state_machine_finding finding = state_machine_check(&csv_internal_machine, &room[0][0], sizeof(room));
+  if (finding.status != STATE_MACHINE_OK) {
+    const char *text = state_machine_status_text(finding.status);
+    printf("State %zu, with the kind %zu: %s\n", finding.state, finding.event, text);
   }
-  return unit_test_report("csv_internal_machine", (finding.problem == STATE_MACHINE_NO_PROBLEM), "the table has no problem");
+  return unit_test_report("csv_internal_machine", "the table has no problem", finding.status == STATE_MACHINE_OK);
 }
 
 /**
  * Tell whether the table of the parser names a state as one where a text may end.
  *
- * @param int state
+ * @param size_t state
  *   The state.
  *
- * @return int
- *   1 when it does; otherwise 0.
+ * @return bool
+ *   True when it does.
  */
-static int is_end_state(int state) {
-  for (int i = 0; i < csv_internal_machine.end_count; i++) {
+static bool is_end_state(size_t state) {
+  for (size_t i = 0; i < csv_internal_machine.end_count; i++) {
     if (csv_internal_machine.end_states[i] == state) {
-      return 1;
+      return true;
     }
   }
-  return 0;
+  return false;
 }
 
 /**
  * Check that a text may end in the states that the table names, and in no other one.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed: 0 or 1.
  */
-static int check_end_states(void) {
+static size_t check_end_states(void) {
   const struct csv_format format = {.delimiter = ',', .quote = '"'};
-  int wrong_count = 0;
-  for (int state = 0; state < CSV_STATE_COUNT; state++) {
+  size_t wrong_count = 0;
+  for (size_t state = 0; state < CSV_STATE_COUNT; state++) {
     struct csv_parser parser;
     csv_internal_parser_init(&parser, &format, 0);
-    parser.state = state;
+    parser.state = (enum csv_parser_state)state;
     enum csv_parser_result result = csv_internal_parser_finish(&parser);
     csv_internal_parser_clear(&parser);
-    int may_end = (result != CSV_PARSER_REFUSED);
+    bool may_end = (result != CSV_PARSER_REFUSED);
     if (may_end != is_end_state(state)) {
-      printf("A text that ends in state %d is answered with %d.\n", state, (int)result);
+      printf("A text that ends in state %zu is answered with %d.\n", state, (int)result);
       wrong_count++;
     }
   }
-  return unit_test_report("csv_internal_parser_finish()", wrong_count == 0, "a text may end where the table says, and nowhere else");
+  return unit_test_report("csv_internal_parser_finish()", "a text may end where the table says, and nowhere else", wrong_count == 0);
 }
 
 /** {@inheritdoc} */
-int run_parser_unit_tests(void) {
-  int failures = check_machine();
+size_t run_parser_unit_tests(void) {
+  size_t failures = check_machine();
   failures += check_end_states();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

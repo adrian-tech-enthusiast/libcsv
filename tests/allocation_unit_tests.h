@@ -21,15 +21,17 @@
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Test what the library does when there is no memory: each allocation of each job
  * fails in turn, first only that one, and then all from that one on. Every
  * failure must be reported, and no block may be left. The counter of the program makes
  * them fail.
  *
- * @return int
- *   EXIT_SUCCESS when every test passes; otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_allocation_unit_tests(void);
+size_t run_allocation_unit_tests(void);
 
 #endif // ALLOCATION_UNIT_TESTS_H

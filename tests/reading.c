@@ -18,13 +18,15 @@
  * @brief A whole text that was read: its records, and how the reading ended.
  */
 
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include "reading.h"
 
 /**
  * A record that is no answer. A reader has to take it away when it has none to give.
  */
-static const struct csv_record earlier_record = {NULL, NULL, 0, 0, NULL};
+static const struct csv_record earlier_record = {NULL, NULL, 0, 0};
 
 /**
  * Take a record that a reader gave, before the next one takes its memory.
@@ -38,8 +40,17 @@ static void take_record(struct reading *reading, FILE *copy) {
   describe_record(&reading->description, reading->record);
   reading->record_count++;
   if (copy != NULL) {
-    reading->copy_status += csv_write_record(copy, NULL, reading->record->fields, reading->record->field_count);
+    enum csv_status status = csv_write_record(copy, NULL, reading->record->fields, reading->record->field_count, NULL);
+    reading->copy_status = (status == CSV_OK) ? reading->copy_status : status;
   }
+}
+
+/** {@inheritdoc} */
+bool is_same_error(const struct csv_error *first, const struct csv_error *second) {
+  if (first->status != second->status || first->line != second->line || first->system_error != second->system_error) {
+    return false;
+  }
+  return strcmp(first->reason, second->reason) == 0;
 }
 
 /** {@inheritdoc} */
@@ -47,29 +58,29 @@ void read_to_end(struct csv_reader *reader, FILE *copy, struct reading *reading)
   start_description(&reading->description);
   reading->record_count = 0;
   reading->record = &earlier_record;
-  reading->copy_status = 0;
-  reading->status = csv_read_record(reader, &reading->record);
+  reading->copy_status = CSV_OK;
+  reading->status = csv_read_record(reader, &reading->record, &reading->error);
   while (reading->status == CSV_RECORD && reading->record_count < MAX_RECORD_COUNT) {
     take_record(reading, copy);
-    reading->status = csv_read_record(reader, &reading->record);
+    reading->status = csv_read_record(reader, &reading->record, &reading->error);
   }
 }
 
 /** {@inheritdoc} */
-int is_ended(struct csv_reader *reader, const struct reading *reading) {
-  if (reading->status == CSV_RECORD || reading->record != NULL) {
-    return 0;
-  }
-  const struct csv_record *record = &earlier_record;
-  enum csv_status status = csv_read_record(reader, &record);
-  if (status != reading->status || record != NULL) {
-    return 0;
+bool is_ended(struct csv_reader *reader, const struct reading *reading) {
+  bool has_reason = (reading->error.reason[0] != '\0');
+  bool is_failure = (reading->status == CSV_RECORD_FAILED);
+  if (reading->status == CSV_RECORD || reading->record != NULL || has_reason != is_failure) {
+    return false;
   }
 
-  // Nowhere to put a record is no mistake any more, because there is none.
-  status = csv_read_record(reader, NULL);
-  const char *error = csv_reader_error(reader);
-  int has_reason = (error[0] != '\0');
-  int is_failure = (reading->status == CSV_FAILURE);
-  return status == reading->status && has_reason == is_failure;
+  // A call without a place for the record is refused, and changes nothing in the reader.
+  struct csv_error error;
+  enum csv_record_status status = csv_read_record(reader, NULL, &error);
+  if (status != CSV_RECORD_FAILED || error.status != CSV_BAD_ARGUMENT) {
+    return false;
+  }
+  const struct csv_record *record = &earlier_record;
+  status = csv_read_record(reader, &record, &error);
+  return status == reading->status && record == NULL && is_same_error(&error, &reading->error);
 }
