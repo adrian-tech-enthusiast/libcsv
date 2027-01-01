@@ -15,42 +15,44 @@
 
 /**
  * @file main.c
- * @brief The test program: it runs the tests of each file, and counts the memory blocks.
+ * @brief Run every group of tests, and count the memory blocks.
  */
 
-#include <stdlib.h>
-#include <allocator_counter.h>
+#include <stddef.h>
+#include <allocator_counter_groups.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
+#include "error_unit_tests.h"
 #include "parse_record_unit_tests.h"
 #include "parser_unit_tests.h"
 #include "random_unit_tests.h"
 #include "read_table_unit_tests.h"
 #include "reader_unit_tests.h"
 #include "write_record_unit_tests.h"
+#include "writer_unit_tests.h"
 
 /**
- * Run every group of tests. None may leave a block of memory or an open file.
+ * The groups, in the order in which they run.
+ */
+static const struct unit_test_group groups[] = {
+  {"writing a record", run_write_record_unit_tests, NULL},
+  {"writing a table", run_writer_unit_tests, NULL},
+  {"the parser", run_parser_unit_tests, NULL},
+  {"the reader", run_reader_unit_tests, NULL},
+  {"reading a table", run_read_table_unit_tests, NULL},
+  {"parsing a record", run_parse_record_unit_tests, NULL},
+  {"errors and statuses", run_error_unit_tests, NULL},
+  {"random records and texts", run_random_unit_tests, NULL},
+  {"missing memory", run_allocation_unit_tests, NULL},
+};
+
+/**
+ * Run the tests.
  *
  * @return int
- *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every test passed, and no group left an open file or a block of memory;
+ *   otherwise EXIT_FAILURE.
  */
 int main(void) {
-  struct allocator_counter *counter = allocator_counter_of_program();
-  if (allocator_counter_install(counter) != 0) {
-    // The program ends with a failure anyway.
-    (void)unit_test_report("the counter", 0, "it stands before malloc()");
-    return EXIT_FAILURE;
-  }
-  static const struct unit_test_group groups[] = {
-    {"writing a record", run_write_record_unit_tests},
-    {"the parser", run_parser_unit_tests},
-    {"the reader", run_reader_unit_tests},
-    {"reading a table", run_read_table_unit_tests},
-    {"parsing a record", run_parse_record_unit_tests},
-    {"random records and texts", run_random_unit_tests},
-    {"missing memory", run_allocation_unit_tests},
-  };
-  size_t group_count = sizeof(groups) / sizeof(groups[0]);
-  return unit_test_run_groups(groups, group_count, allocator_counter_blocks_of_context, counter);
+  return allocator_counter_run_groups(groups, sizeof(groups) / sizeof(groups[0]));
 }

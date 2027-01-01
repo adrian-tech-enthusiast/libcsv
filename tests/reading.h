@@ -21,6 +21,7 @@
 #ifndef READING_H
 #define READING_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include "../include/csv.h"
@@ -51,11 +52,18 @@ struct reading {
   size_t record_count;
 
   /**
-   * The last answer: CSV_END or CSV_FAILURE, or CSV_RECORD when it never ended.
+   * The last answer: CSV_END or CSV_RECORD_FAILED, or CSV_RECORD when it never ended.
    *
-   * @var enum csv_status status.
+   * @var enum csv_record_status status.
    */
-  enum csv_status status;
+  enum csv_record_status status;
+
+  /**
+   * What the last answer left as the error.
+   *
+   * @var struct csv_error error.
+   */
+  struct csv_error error;
 
   /**
    * What the last answer left as the record. It has to be NULL.
@@ -65,12 +73,25 @@ struct reading {
   const struct csv_record *record;
 
   /**
-   * 0 when each record was written into the copy; otherwise another number.
+   * CSV_OK when each record was written into the copy; otherwise the last refusal.
    *
-   * @var int copy_status.
+   * @var enum csv_status copy_status.
    */
-  int copy_status;
+  enum csv_status copy_status;
 };
+
+/**
+ * Tell whether two errors are the same in each field.
+ *
+ * @param const struct csv_error *first
+ *   An error.
+ * @param const struct csv_error *second
+ *   Another one.
+ *
+ * @return bool
+ *   True when they are.
+ */
+bool is_same_error(const struct csv_error *first, const struct csv_error *second);
 
 /**
  * Read all the records of a reader.
@@ -86,16 +107,16 @@ void read_to_end(struct csv_reader *reader, FILE *copy, struct reading *reading)
 
 /**
  * Tell whether a reading has ended as it should: without a record, with a reason only
- * for a failure, and with the same answer when the reader is asked again.
+ * for a failure, and with the same answer and the same error when the reader is asked again.
  *
  * @param struct csv_reader *reader
  *   The reader, after read_to_end().
  * @param const struct reading *reading
  *   What it gave.
  *
- * @return int
- *   1 when it has; otherwise 0.
+ * @return bool
+ *   True when it has.
  */
-int is_ended(struct csv_reader *reader, const struct reading *reading);
+bool is_ended(struct csv_reader *reader, const struct reading *reading);
 
 #endif // READING_H

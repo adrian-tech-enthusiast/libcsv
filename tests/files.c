@@ -19,7 +19,7 @@
  */
 
 #include <stdio.h>
-#include <test.h>
+#include <test_files.h>
 #include "files.h"
 #include "text_cases.h"
 
@@ -30,7 +30,7 @@ FILE* open_text(const char *text) {
   if (length > sizeof(bytes)) {
     return NULL;
   }
-  return unit_test_open_text(bytes, length);
+  return unit_test_open_bytes(bytes, length);
 }
 
 /** {@inheritdoc} */
@@ -40,7 +40,7 @@ FILE* open_text_with_error(const char *text) {
   if (length > sizeof(bytes)) {
     return NULL;
   }
-  FILE *stream = unit_test_open_pipe(bytes, length);
+  FILE *stream = unit_test_open_pipe_bytes(bytes, length);
   if (stream == NULL) {
     return NULL;
   }

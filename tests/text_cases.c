@@ -18,9 +18,10 @@
  * @brief The texts that several tests read, and how a record is described.
  */
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-#include <num.h>
+#include <num_size.h>
 #include "text_cases.h"
 
 /**
@@ -169,7 +170,7 @@ void describe_record(struct description *description, const struct csv_record *r
 }
 
 /** {@inheritdoc} */
-int is_same_description(const struct description *first, const struct description *second) {
-  int is_full = (first->length + 1 >= sizeof(first->text));
-  return is_full == 0 && strcmp(first->text, second->text) == 0;
+bool is_same_description(const struct description *first, const struct description *second) {
+  bool is_full = (first->length + 1 >= sizeof(first->text));
+  return !is_full && strcmp(first->text, second->text) == 0;
 }

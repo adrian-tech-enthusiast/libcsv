@@ -26,10 +26,15 @@
 #define PARSER_H
 
 #include <stddef.h>
-#include "../include/csv.h"
+#include "../include/csv_format.h"
+#include "../include/csv_status_codes.h"
 #include "record.h"
-#include "refusal.h"
 #include "rules.h"
+
+/**
+ * The reason when a record finds no memory.
+ */
+#define CSV_MEMORY_REASON "there is no memory left for the record"
 
 /**
  * What the parser found in the bytes it took.
@@ -77,8 +82,7 @@ struct csv_parser {
   struct csv_format format;
 
   /**
-   * The most bytes a record may take, the line break after it not counted. SIZE_MAX when there
-   * is no limit.
+   * The most bytes a record may take, the line break after it not counted, or CSV_NO_LIMIT.
    *
    * @var size_t max_record_size.
    */
@@ -113,11 +117,11 @@ struct csv_parser {
   size_t quote_line_number;
 
   /**
-   * Why the text is refused, and on which line.
+   * Why the text is refused, and on which line. Without a refusal, its status is CSV_OK.
    *
-   * @var struct csv_refusal refusal.
+   * @var struct csv_error error.
    */
-  struct csv_refusal refusal;
+  struct csv_error error;
 
   /**
    * The record.
@@ -135,7 +139,7 @@ struct csv_parser {
  * @param const struct csv_format *format
  *   The delimiter and the quote, already checked.
  * @param size_t max_record_size
- *   The most bytes a record may take, the line break after it not counted. 0 is no limit.
+ *   The most bytes a record may take, the line break after it not counted, or CSV_NO_LIMIT.
  */
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size);
 
@@ -182,19 +186,20 @@ enum csv_parser_result csv_internal_parser_finish(struct csv_parser *parser);
  *
  * @param struct csv_parser *parser
  *   The parser.
- * @param enum csv_refusal_kind kind
- *   Why.
+ * @param enum csv_status status
+ *   The kind of the refusal.
  * @param size_t line_number
- *   The line that the refusal is about.
+ *   The line that it is about.
+ * @param const char *reason
+ *   The reason, without the line.
  *
  * @return enum csv_parser_result
  *   CSV_PARSER_REFUSED.
  */
-enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_refusal_kind kind, size_t line_number);
+enum csv_parser_result csv_internal_parser_refuse(struct csv_parser *parser, enum csv_status status, size_t line_number, const char *reason);
 
 /**
- * Free the record of a parser, but not the parser. Why the text is refused stays, so
- * csv_internal_refusal_write() can still tell it.
+ * Free the record of a parser, but not the parser. Why the text is refused stays in its error.
  *
  * @param struct csv_parser *parser
  *   The parser.

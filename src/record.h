@@ -21,37 +21,47 @@
 #ifndef RECORD_H
 #define RECORD_H
 
-#include "../include/csv.h"
+#include <stddef.h>
+#include <allocator_list.h>
+#include "../include/csv_record.h"
+#include "../include/csv_status_codes.h"
 
 /**
  * A record that grows. The next record uses its three blocks again.
  *
- * The fields lie one after another in the text, each with a zero byte after it.
- * The text can move while it grows, so the record's pointers are set only by
- * csv_internal_record_builder_finish().
+ * The fields lie one after another in the text, each with a zero byte after it. The text can move
+ * while it grows, so the record is set only by csv_internal_record_builder_finish().
  */
 struct csv_record_builder {
 
   /**
-   * The record. The builder owns its three blocks.
+   * The record, which shows what the three lists hold. It stands first, so that the address of a
+   * record that a caller owns is the one of its builder.
    *
    * @var struct csv_record record.
    */
   struct csv_record record;
 
   /**
-   * The number of bytes used in the text.
+   * The bytes of all fields, a list of char.
    *
-   * @var size_t text_length.
+   * @var struct allocator_list text.
    */
-  size_t text_length;
+  struct allocator_list text;
 
   /**
-   * The number of bytes the text has room for.
+   * Where each field stands, a list of const char *. They are NULL until the record is finished.
    *
-   * @var size_t text_capacity.
+   * @var struct allocator_list fields.
    */
-  size_t text_capacity;
+  struct allocator_list fields;
+
+  /**
+   * The length of each field, a list of size_t.
+   *
+   * @var struct allocator_list lengths.
+   */
+  struct allocator_list lengths;
 
   /**
    * Where the open field starts in the text.
@@ -59,20 +69,6 @@ struct csv_record_builder {
    * @var size_t field_start.
    */
   size_t field_start;
-
-  /**
-   * The number of entries that the record's fields have room for.
-   *
-   * @var size_t field_capacity.
-   */
-  size_t field_capacity;
-
-  /**
-   * The number of entries that the record's lengths have room for.
-   *
-   * @var size_t length_capacity.
-   */
-  size_t length_capacity;
 };
 
 /**
@@ -88,14 +84,14 @@ void csv_internal_record_builder_init(struct csv_record_builder *builder);
  * small steps while the text is read. Only a text of 4096 bytes or more still grows.
  *
  * @param struct csv_record_builder *builder
- *   The builder, which has no blocks yet.
+ *   The builder, whose record is empty.
  * @param size_t text_length
  *   The length of the text.
  *
- * @return int
- *   0 on success; 1 when there is no memory left.
+ * @return enum csv_status
+ *   CSV_OK or CSV_NO_MEMORY.
  */
-int csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length);
+enum csv_status csv_internal_record_builder_reserve(struct csv_record_builder *builder, size_t text_length);
 
 /**
  * Start a new record, and forget the last one.
@@ -115,10 +111,25 @@ void csv_internal_record_builder_start(struct csv_record_builder *builder, size_
  * @param char byte
  *   The byte.
  *
- * @return int
- *   0 on success; 1 when there is no memory left.
+ * @return enum csv_status
+ *   CSV_OK or CSV_NO_MEMORY.
  */
-int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, char byte);
+enum csv_status csv_internal_record_builder_add_byte(struct csv_record_builder *builder, char byte);
+
+/**
+ * Add several bytes to the open field.
+ *
+ * @param struct csv_record_builder *builder
+ *   The builder.
+ * @param const char *bytes
+ *   The bytes, length of them.
+ * @param size_t length
+ *   The number of bytes, at least 1.
+ *
+ * @return enum csv_status
+ *   CSV_OK or CSV_NO_MEMORY. Then none of them was added.
+ */
+enum csv_status csv_internal_record_builder_add_bytes(struct csv_record_builder *builder, const char *bytes, size_t length);
 
 /**
  * End the open field. The next byte starts another one.
@@ -126,13 +137,13 @@ int csv_internal_record_builder_add_byte(struct csv_record_builder *builder, cha
  * @param struct csv_record_builder *builder
  *   The builder.
  *
- * @return int
- *   0 on success; 1 when there is no memory left.
+ * @return enum csv_status
+ *   CSV_OK or CSV_NO_MEMORY.
  */
-int csv_internal_record_builder_end_field(struct csv_record_builder *builder);
+enum csv_status csv_internal_record_builder_end_field(struct csv_record_builder *builder);
 
 /**
- * Point each entry of the record's fields at its text, once the last field has ended.
+ * Show the fields in the record, once the last one has ended.
  *
  * @param struct csv_record_builder *builder
  *   The builder.

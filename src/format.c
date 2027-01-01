@@ -19,6 +19,7 @@
  */
 
 #include <limits.h>
+#include <stdbool.h>
 #include "format.h"
 
 _Static_assert(CHAR_BIT == 8, "libcsv needs bytes of 8 bits: a byte above 127 is a part of a character");
@@ -41,12 +42,12 @@ static const struct csv_format default_format = {.delimiter = ',', .quote = '"'}
  * @param char character
  *   The character.
  *
- * @return int
- *   1 when it can; otherwise 0.
+ * @return bool
+ *   True when it can.
  */
-static int is_format_character(char character) {
+static bool can_shape_text(char character) {
   if (character == '\0' || character == '\r' || character == '\n') {
-    return 0;
+    return false;
   }
 
   // A char may be signed, and a byte above 127 is then a negative number.
@@ -54,34 +55,20 @@ static int is_format_character(char character) {
   return byte <= LAST_ASCII_CHARACTER;
 }
 
-/**
- * Tell whether a parser can tell the two characters of a format from each other and
- * from a line break.
- *
- * @param const struct csv_format *format
- *   The format.
- *
- * @return int
- *   1 when it can; otherwise 0.
- */
-static int format_is_valid(const struct csv_format *format) {
-  if (!is_format_character(format->delimiter) || !is_format_character(format->quote)) {
-    return 0;
+/** {@inheritdoc} */
+enum csv_status csv_check_format(const struct csv_format *format) {
+  if (format == NULL) {
+    return CSV_OK;
+  }
+  if (!can_shape_text(format->delimiter) || !can_shape_text(format->quote)) {
+    return CSV_BAD_ARGUMENT;
   }
 
   // A quote that is the delimiter too could mean either.
-  return format->delimiter != format->quote;
+  return (format->delimiter == format->quote) ? CSV_BAD_ARGUMENT : CSV_OK;
 }
 
 /** {@inheritdoc} */
-int csv_internal_format_check(const struct csv_format *format, struct csv_format *checked_format) {
-  if (format == NULL) {
-    *checked_format = default_format;
-    return 0;
-  }
-  if (!format_is_valid(format)) {
-    return 1;
-  }
-  *checked_format = *format;
-  return 0;
+struct csv_format csv_internal_choose_format(const struct csv_format *format) {
+  return (format == NULL) ? default_format : *format;
 }
