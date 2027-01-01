@@ -63,8 +63,13 @@ The compiler finds none of these:
 - **A stream that was set to wide characters is refused,** for reading and for writing. Version 4
   read it like an empty file.
 
-Nobody has to change this, but it can help: each subject has a header of its own, such as
-`csv_reader.h`, and `csv.h` includes them all. `csv_check_format()` tells whether a delimiter and a
+Nobody has to change this, but most programs that write a table get shorter by it: a
+`struct csv_writer` writes the header and then each cell, also one with a count or a `double`, and
+`csv_writer_finish()` says once whether all went well. It refuses a row with a cell too few or too
+many, which `csv_write_record()` can't know.
+
+It can help too that each subject has a header of its own, such as `csv_reader.h`, and that `csv.h`
+includes them all. `csv_check_format()` tells whether a delimiter and a
 quote can be used.
 
 ## From version 3 to version 4

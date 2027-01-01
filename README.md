@@ -21,6 +21,9 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
   reason.
 - **Large files:** a file is read in blocks, and the memory follows the longest record, not the
   file.
+- **Tables without shifted cells:** `csv_writer_start()` writes the header, and then takes the rows
+  cell by cell: a text, a count or a `double` that reads back with the same bits. A row with a cell
+  too few or too many stops it at once, and one question at the end says how everything went.
 - **Quotes only where they are needed:** `csv_write_record()` writes one record, and quotes a field
   when it would read back as something else. It does the job of PHP's `fputcsv()`.
 - **Your format:** a comma and a double quote by default, or a semicolon, a tab or any other ASCII
@@ -38,12 +41,12 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 
 | Source | What the library takes from it | Where |
 |---|---|---|
-| [RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files](https://www.rfc-editor.org/rfc/rfc4180) (IETF, 2005, informational), section 2 | the rules for line breaks, delimiters and quotes: 1, 2 and 4 to 7 | `csv_read_record()`, `csv_parse_record()`, `csv_write_record()` |
+| [RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files](https://www.rfc-editor.org/rfc/rfc4180) (IETF, 2005, informational), section 2 | the rules for line breaks, delimiters and quotes: 1, 2 and 4 to 7 | `csv_read_record()`, `csv_parse_record()`, `csv_write_record()`, `csv_writer_start()` |
 
 The RFC says about itself that it is no Internet standard: it writes down what most programs do.
 This library differs from its section 2 in these points:
 
-- **Line breaks (rule 1):** a line may also end with an LF alone, and `csv_write_record()` ends each
+- **Line breaks (rule 1):** a line may also end with an LF alone, and the library ends each
   one with an LF, not with a CRLF. A CR alone is refused, unless it ends the file.
 - **A header (rule 3)** is a record like any other. Only `csv_read_table()` tells it apart: the
   first record must hold the names that the program gives.
@@ -299,15 +302,19 @@ record by mistake.
 #include <csv.h>
 
 int main(void) {
-  const char *header[] = {"city", "country", "note"};
-  const char *row[] = {"Quito", "Ecuador", "high, and \"always spring\""};
+  const char *columns[] = {"city", "height", "rain", "note"};
 
-  // NULL is a comma and a double quote.
+  // NULL is a comma and a double quote. The writer knows now that a row has four cells.
+  struct csv_writer writer = csv_writer_start(stdout, NULL, columns, 4);
+  csv_writer_add_text(&writer, "Quito");
+  csv_writer_add_size(&writer, 2850);
+  csv_writer_add_double(&writer, 82.5);
+  csv_writer_add_text(&writer, "high, and \"always spring\"");
+  csv_writer_end_row(&writer);
+
+  // One question is enough: after a mistake, the writer takes nothing more.
   int system_error = 0;
-  enum csv_status status = csv_write_record(stdout, NULL, header, 3, &system_error);
-  if (status == CSV_OK) {
-    status = csv_write_record(stdout, NULL, row, 3, &system_error);
-  }
+  enum csv_status status = csv_writer_finish(&writer, &system_error);
   if (status != CSV_OK) {
     const char *sentence = csv_status_text(status);
     fprintf(stderr, "Error: %s The system's number is %d.\n", sentence, system_error);
@@ -320,11 +327,19 @@ int main(void) {
 It prints:
 
 ```csv
-city,country,note
-Quito,Ecuador,"high, and ""always spring"""
+city,height,rain,note
+Quito,2850,82.5,"high, and ""always spring"""
 ```
 
-For another format, give the two characters:
+- **A row ends with `csv_writer_end_row()`.** When it has a cell too few or too many, or its end was
+  forgotten, the writer stops there, so no later cell stands under a wrong name.
+- **`csv_writer_add_double()`** writes up to 17 digits, so that the number reads back with the same
+  bits: 0.1 is `0.10000000000000001`. For the shorter `0.1`, give the text of
+  `str_write_short_double()` of libstr to `csv_writer_add_text()`.
+- **Nothing has to be freed.** After `csv_writer_finish()`, the writer takes no more cells.
+
+A file whose records have different lengths is written with `csv_write_record()`, one record a call.
+For another format, give the two characters, to this function or to `csv_writer_start()`:
 
 ```c
 struct csv_format format = {.delimiter = ';', .quote = '"'};
@@ -368,7 +383,10 @@ where it stands:
 | [`csv_record.h`](include/csv_record.h) | `csv_parse_record()`, `csv_record_destroy()` | read one record from a text, and free it |
 | [`csv_table.h`](include/csv_table.h) | `csv_read_table()` | reads a table whose header is known, row by row |
 | | `csv_refuse_row()` | refuses a row with a sentence, in your function for the rows |
-| [`csv_writer.h`](include/csv_writer.h) | `csv_write_record()` | writes one record, and ends its line |
+| [`csv_writer.h`](include/csv_writer.h) | `csv_writer_start()`, `csv_writer_finish()` | write the header of a table, and tell at the end how all went |
+| | `csv_writer_add_text()`, `csv_writer_add_size()`, `csv_writer_add_double()` | add a cell to the row |
+| | `csv_writer_end_row()` | ends a row, and refuses one with a cell too few |
+| | `csv_write_record()` | writes one record alone, and ends its line |
 | [`csv_format.h`](include/csv_format.h) | `csv_check_format()` | tells whether a delimiter and a quote can be used |
 | [`csv_status_codes.h`](include/csv_status_codes.h) | `csv_error_text()` | makes one sentence of an error and its line |
 | | `csv_status_text()` | gives the sentence for a status |
@@ -388,13 +406,15 @@ Each file of `src/` is one part, and each one calls only those above it:
 | `parse_record.c` | reads the one record of a text |
 | `reader.c` | reads a file in blocks, and gives its records one after another |
 | `read_table.c` | reads a table whose header is known, and gives each row to your function |
-| `write_record.c` | writes one record, with quotes around the fields that need them |
+| `write_field.c` | writes one field, with quotes when it needs them |
+| `write_record.c` | writes one record |
+| `writer.c` | writes a table cell by cell, and refuses a row with a cell too few or too many |
 
 So `csv_read_table()` in `read_table.c` creates a reader, and checks each record that comes back.
 `reader.c` reads the file in blocks, and hands the bytes to `parser.c`. That looks up in `rules.c`
 what each byte does, and lets `record.c` keep it. When the rules have no place for a byte,
 `parser.c` says why in its error, and the reading ends. `csv_parse_record()` goes the same way
-without a reader. `csv_write_record()` needs only `format.c`.
+without a reader. `csv_write_record()` and the writer need only `format.c` and `write_field.c`.
 
 ## Upgrading
 

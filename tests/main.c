@@ -29,12 +29,14 @@
 #include "read_table_unit_tests.h"
 #include "reader_unit_tests.h"
 #include "write_record_unit_tests.h"
+#include "writer_unit_tests.h"
 
 /**
  * The groups, in the order in which they run.
  */
 static const struct unit_test_group groups[] = {
   {"writing a record", run_write_record_unit_tests, NULL},
+  {"writing a table", run_writer_unit_tests, NULL},
   {"the parser", run_parser_unit_tests, NULL},
   {"the reader", run_reader_unit_tests, NULL},
   {"reading a table", run_read_table_unit_tests, NULL},

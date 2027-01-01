@@ -19,184 +19,12 @@
  */
 
 #include <errno.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 #include <wchar.h>
 #include <str.h>
-#include <utf8.h>
 #include "../include/csv_writer.h"
 #include "format.h"
-
-/**
- * Tell whether a field would read back as something else without quotes: RFC 4180,
- * section 2, rule 6, and a CR, an LF or a byte-order mark by itself.
- *
- * @param const char *field
- *   The field.
- * @param const struct csv_format *format
- *   The delimiter and the quote.
- *
- * @return bool
- *   True when the field needs quotes.
- */
-static bool needs_quotes(const char *field, const struct csv_format *format) {
-  // At the start of a file, a reader skips the mark.
-  if (utf8_measure_byte_order_mark(field, SIZE_MAX) > 0) {
-    return true;
-  }
-  const char special_characters[] = {format->delimiter, format->quote, '\r', '\n', '\0'};
-  const char *first_special_character = strpbrk(field, special_characters);
-  return first_special_character != NULL;
-}
-
-/**
- * Tell whether a record is one empty field alone.
- *
- * @param const char *const *fields
- *   The fields, field_count of them.
- * @param size_t field_count
- *   The number of fields.
- *
- * @return bool
- *   True when it is.
- */
-static bool is_one_empty_field(const char *const *fields, size_t field_count) {
-  return field_count == 1 && fields[0][0] == '\0';
-}
-
-/**
- * Write one byte.
- *
- * @param FILE *stream
- *   Where the byte goes.
- * @param char byte
- *   The byte.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_byte(FILE *stream, char byte) {
-  if (fputc(byte, stream) == EOF) {
-    return CSV_WRITE_FAILED;
-  }
-  return CSV_OK;
-}
-
-/**
- * Write a field as it is.
- *
- * @param FILE *stream
- *   Where the field goes.
- * @param const char *field
- *   The field.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_plain_field(FILE *stream, const char *field) {
-  if (fputs(field, stream) == EOF) {
-    return CSV_WRITE_FAILED;
-  }
-  return CSV_OK;
-}
-
-/**
- * Write one byte of a quoted field. A quote is doubled (RFC 4180, section 2, rule 7).
- *
- * @param FILE *stream
- *   Where the byte goes.
- * @param char byte
- *   The byte.
- * @param char quote
- *   The quote.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_quoted_byte(FILE *stream, char byte, char quote) {
-  if (byte == quote && write_byte(stream, quote) != CSV_OK) {
-    return CSV_WRITE_FAILED;
-  }
-  return write_byte(stream, byte);
-}
-
-/**
- * Write a field between quotes.
- *
- * @param FILE *stream
- *   Where the field goes.
- * @param const char *field
- *   The field.
- * @param char quote
- *   The quote.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_quoted_field(FILE *stream, const char *field, char quote) {
-  if (write_byte(stream, quote) != CSV_OK) {
-    return CSV_WRITE_FAILED;
-  }
-  for (size_t i = 0; field[i] != '\0'; i++) {
-    if (write_quoted_byte(stream, field[i], quote) != CSV_OK) {
-      return CSV_WRITE_FAILED;
-    }
-  }
-  return write_byte(stream, quote);
-}
-
-/**
- * Write a field, with quotes when it needs them.
- *
- * @param FILE *stream
- *   Where the field goes.
- * @param const struct csv_format *format
- *   The delimiter and the quote.
- * @param const char *field
- *   The field.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_field(FILE *stream, const struct csv_format *format, const char *field) {
-  if (needs_quotes(field, format)) {
-    return write_quoted_field(stream, field, format->quote);
-  }
-  return write_plain_field(stream, field);
-}
-
-/**
- * Write the fields of a record, with a delimiter between two of them.
- *
- * @param FILE *stream
- *   Where the fields go.
- * @param const struct csv_format *format
- *   The delimiter and the quote.
- * @param const char *const *fields
- *   The fields, field_count of them.
- * @param size_t field_count
- *   The number of fields.
- *
- * @return enum csv_status
- *   CSV_OK or CSV_WRITE_FAILED.
- */
-static enum csv_status write_fields(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count) {
-  if (is_one_empty_field(fields, field_count)) {
-    // Without quotes it would be an empty line: no fields.
-    return write_quoted_field(stream, fields[0], format->quote);
-  }
-  for (size_t i = 0; i < field_count; i++) {
-    if (i > 0 && write_byte(stream, format->delimiter) != CSV_OK) {
-      return CSV_WRITE_FAILED;
-    }
-    if (write_field(stream, format, fields[i]) != CSV_OK) {
-      return CSV_WRITE_FAILED;
-    }
-  }
-  return CSV_OK;
-}
+#include "write_field.h"
 
 /**
  * Write a record with its line break.
@@ -214,10 +42,12 @@ static enum csv_status write_fields(FILE *stream, const struct csv_format *forma
  *   CSV_OK or CSV_WRITE_FAILED.
  */
 static enum csv_status write_line(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count) {
-  if (write_fields(stream, format, fields, field_count) != CSV_OK) {
-    return CSV_WRITE_FAILED;
+  for (size_t i = 0; i < field_count; i++) {
+    if (csv_internal_write_field(stream, format, fields[i], i, field_count) != CSV_OK) {
+      return CSV_WRITE_FAILED;
+    }
   }
-  return write_byte(stream, '\n');
+  return csv_internal_end_line(stream);
 }
 
 /** {@inheritdoc} */
