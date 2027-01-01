@@ -241,6 +241,9 @@ static enum csv_status finish_visitor_error(struct csv_error *error, size_t line
     csv_internal_set_error(error, CSV_CALLBACK_FAILED, line, "the visitor refused the row");
     return CSV_CALLBACK_FAILED;
   }
+
+  // A reason mostly shows a field, which can have a line break, and the reason is one line.
+  utf8_replace_controls(error->reason);
   error->status = CSV_CALLBACK_FAILED;
   error->line = line;
   error->system_error = 0;

@@ -650,6 +650,62 @@ static enum csv_status refuse_at_length(const struct csv_record *row, struct csv
 }
 
 /**
+ * A row whose field has a control character, and the reason that shows it.
+ */
+struct shown_field {
+
+  /**
+   * What the character is.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The table.
+   *
+   * @var const char *text.
+   */
+  const char *text;
+
+  /**
+   * The field of its only row, as the visitor has to get it.
+   *
+   * @var const char *field.
+   */
+  const char *field;
+
+  /**
+   * The text of the error.
+   *
+   * @var const char *error.
+   */
+  const char *error;
+};
+
+/**
+ * Refuse a row with a reason that shows its field, when the field is the expected one.
+ *
+ * @param const struct csv_record *row
+ *   The row.
+ * @param struct csv_error *error
+ *   Receives the reason.
+ * @param void *context
+ *   The field that the row has, a const char.
+ *
+ * @return enum csv_status
+ *   CSV_CALLBACK_FAILED always.
+ */
+static enum csv_status show_field(const struct csv_record *row, struct csv_error *error, void *context) {
+  const char *expected = context;
+  if (strcmp(row->fields[0], expected) != 0) {
+    return csv_refuse_row(error, "the field isn't the one of the file");
+  }
+  (void)snprintf(error->reason, sizeof(error->reason), "the city '%s' isn't known", row->fields[0]); // It fits, with a short field.
+  return CSV_CALLBACK_FAILED;
+}
+
+/**
  * Compare the row of the long table with what was written.
  *
  * @param const struct csv_record *row
@@ -832,6 +888,32 @@ static size_t check_visitors(void) {
     enum csv_status status = (visitor_cases[i].error[0] == '\0') ? CSV_OK : CSV_CALLBACK_FAILED;
     bool is_as_expected = is_result(&result, status, visitor_cases[i].error) && call_count == visitor_cases[i].call_count;
     failures += unit_test_report(SUBJECT, visitor_cases[i].name, is_as_expected);
+  }
+  return failures;
+}
+
+/**
+ * Check reasons that show a field with a control character. The visitor gets the field as it is in
+ * the file, and only the reason is changed.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_shown_fields(void) {
+  static const struct shown_field cases[] = {
+    {"a reason with a line break is one line", "city,country\n\"a\nError: b\",x\n", "a\nError: b", "line 2: the city 'a Error: b' isn't known"},
+    {"a reason without the sequence that clears the screen", "city,country\na\x1b[2Jb,x\n", "a\x1b[2Jb", "line 2: the city 'a [2Jb' isn't known"},
+    {"a reason without a control character of two bytes", "city,country\na\xC2\x9B" "2Jb,x\n", "a\xC2\x9B" "2Jb", "line 2: the city 'a 2Jb' isn't known"},
+    {"a reason keeps every other character", "city,country\n\xC3\xA9\xC2\xA0~,x\n", "\xC3\xA9\xC2\xA0~", "line 2: the city '\xC3\xA9\xC2\xA0~' isn't known"},
+  };
+  size_t failures = 0;
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    char field[20];
+    (void)snprintf(field, sizeof(field), "%s", cases[i].field); // It fits: the longest one has 10 bytes.
+    const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = show_field, .context = field};
+    struct table_result result = read_text(cases[i].text, &table);
+    bool is_as_expected = is_result(&result, CSV_CALLBACK_FAILED, cases[i].error);
+    failures += unit_test_report(SUBJECT, cases[i].name, is_as_expected);
   }
   return failures;
 }
@@ -1245,6 +1327,7 @@ size_t run_read_table_unit_tests(void) {
   failures += check_large_rows();
   failures += check_old_error();
   failures += check_wide_stream();
+  failures += check_shown_fields();
   failures += check_reason_without_an_end();
   failures += check_long_reasons();
   failures += check_long_names();
