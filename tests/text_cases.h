@@ -21,6 +21,8 @@
 #ifndef TEXT_CASES_H
 #define TEXT_CASES_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include "../include/csv.h"
 
 /**
@@ -74,7 +76,8 @@ struct text_case {
   const char *expected;
 
   /**
-   * The reason of the refusal; empty when the text is read to its end.
+   * The reason of the refusal with its line, as csv_error_text() writes it; empty when the text
+   * is read to its end.
    *
    * @var const char *error.
    */
@@ -166,10 +169,9 @@ void describe_record(struct description *description, const struct csv_record *r
  * @param const struct description *second
  *   Another one.
  *
- * @return int
- *   1 when they say the same; otherwise 0. A full one may lack records, so it is the same
- *   as none.
+ * @return bool
+ *   True when they say the same. A full one may lack records, so it is the same as none.
  */
-int is_same_description(const struct description *first, const struct description *second);
+bool is_same_description(const struct description *first, const struct description *second);
 
 #endif // TEXT_CASES_H

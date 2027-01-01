@@ -21,7 +21,7 @@
 #ifndef FORMAT_H
 #define FORMAT_H
 
-#include "../include/csv.h"
+#include "../include/csv_format.h"
 
 /**
  * Why a format is refused.
@@ -29,16 +29,14 @@
 #define CSV_FORMAT_REASON "the format needs a delimiter and a quote: two different ASCII characters, and no line break"
 
 /**
- * Check a format, or take the default one.
+ * Give the format that a call uses: the one of its caller, or a comma and a double quote.
  *
  * @param const struct csv_format *format
- *   The format to check, or NULL for a comma and a double quote.
- * @param struct csv_format *checked_format
- *   Receives the format to use. It stays as it is when the format is refused.
+ *   The format of the caller, which csv_check_format() accepts, or NULL.
  *
- * @return int
- *   0 on success; 1 when the format is refused.
+ * @return struct csv_format
+ *   The format to use.
  */
-int csv_internal_format_check(const struct csv_format *format, struct csv_format *checked_format);
+struct csv_format csv_internal_choose_format(const struct csv_format *format);
 
 #endif // FORMAT_H

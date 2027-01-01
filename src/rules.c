@@ -19,6 +19,7 @@
  *   looks up here what to do with a byte.
  */
 
+#include <stddef.h>
 #include "rules.h"
 
 /**
@@ -82,14 +83,15 @@ static const struct state_machine_transition transitions[CSV_STATE_COUNT][CSV_KI
  * This list is for state_machine_check(). csv_internal_parser_finish() has the same rule as one
  * comparison, because it also names the line of the quote. A test keeps both together.
  */
-static const int end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_FIELD_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
+static const size_t end_states[] = {CSV_STATE_RECORD_START, CSV_STATE_FIELD_START, CSV_STATE_PLAIN, CSV_STATE_QUOTE_SEEN, CSV_STATE_LINE_END};
 
 /** {@inheritdoc} */
 const struct state_machine csv_internal_machine = {
-  .table = &transitions,
+  .first = &transitions[0][0],
+  .table_size = sizeof(transitions),
   .state_count = CSV_STATE_COUNT,
   .event_count = CSV_KIND_COUNT,
   .last_action = CSV_ACTION_SKIP,
   .end_states = end_states,
-  .end_count = (int)(sizeof(end_states) / sizeof(end_states[0])),
+  .end_count = sizeof(end_states) / sizeof(end_states[0]),
 };
