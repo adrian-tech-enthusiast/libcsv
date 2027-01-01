@@ -26,11 +26,6 @@
 #include "write_field.h"
 
 /**
- * The room for the digits of the largest size_t, 20 of them, and the closing zero byte.
- */
-#define SIZE_TEXT_SIZE 21
-
-/**
  * Look at a writer before its next step, and stop it when its stream has an error.
  *
  * The program may flush the stream between two rows, and a part of the table is lost when that
@@ -97,8 +92,8 @@ void csv_writer_add_text(struct csv_writer *writer, const char *text) {
 
 /** {@inheritdoc} */
 void csv_writer_add_size(struct csv_writer *writer, size_t number) {
-  char text[SIZE_TEXT_SIZE];
-  (void)snprintf(text, sizeof(text), "%zu", number); // It fits: the room is that of the largest number.
+  char text[STR_SIZE_TEXT_SIZE];
+  str_write_size(number, text);
   csv_writer_add_text(writer, text);
 }
 
