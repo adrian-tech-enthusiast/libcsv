@@ -86,6 +86,13 @@ struct table_case {
   const char *expected;
 
   /**
+   * The kind of the refusal, or CSV_OK.
+   *
+   * @var enum csv_status status.
+   */
+  enum csv_status status;
+
+  /**
    * The reason of the refusal; empty when the table is read to its end.
    *
    * @var const char *error.
@@ -276,34 +283,34 @@ static const struct csv_format format_without_quote = {.delimiter = ';'};
  * The tables, and what comes of each.
  */
 static const struct table_case table_cases[] = {
-  {"two rows", "city,country\nQuito,Ecuador\nLima,Peru\n", city_columns, 2, "2[Quito][Ecuador] 3[Lima][Peru]", ""},
-  {"two rows, no line break at the end", "city,country\nQuito,Ecuador\nLima,Peru", city_columns, 2, "2[Quito][Ecuador] 3[Lima][Peru]", ""},
-  {"a header only", "city,country\n", city_columns, 2, "", ""},
-  {"a header only, no line break", "city,country", city_columns, 2, "", ""},
-  {"an empty file", "", city_columns, 2, "", "line 1: the file has no header"},
-  {"a byte-order mark alone", "\xEF\xBB\xBF", city_columns, 2, "", "line 1: the file has no header"},
-  {"a byte-order mark before the header", "\xEF\xBB\xBF" "city,country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", ""},
-  {"CRLF lines", "city,country\r\nQuito,Ecuador\r\n", city_columns, 2, "2[Quito][Ecuador]", ""},
-  {"a quoted header field", "\"city\",country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", ""},
-  {"a quoted row field", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", ""},
-  {"an empty field in a row", "city,country\n,Peru\n", city_columns, 2, "2[][Peru]", ""},
-  {"one column", "name\nAda\nGrace\n", name_columns, 1, "2[Ada] 3[Grace]", ""},
-  {"a header field that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"City\", and \"city\" is expected"},
-  {"the second header field is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 2 is \"land\", and \"country\" is expected"},
-  {"a header field that only begins with its name", "cityX,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"cityX\", and \"city\" is expected"},
-  {"a header field that is only the beginning of its name", "cit,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"cit\", and \"city\" is expected"},
-  {"an empty header field", ",country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"\", and \"city\" is expected"},
-  {"a header field with a space behind its name", "city ,country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"city \", and \"city\" is expected"},
-  {"a header field with a line break", "\"ci\nty\",country\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header field 1 is \"ci ty\", and \"city\" is expected"},
-  {"an empty header line", "\nQuito,Ecuador\n", city_columns, 2, "", "line 1: the header has 0 fields, and 2 are expected"},
-  {"a header with too many fields", "city,country,note\nQuito,Ecuador,high\n", city_columns, 2, "", "line 1: the header has 3 fields, and 2 are expected"},
-  {"a row with too few fields", "city,country,note\nQuito,Ecuador\n", city_note_columns, 3, "", "line 2: it has 2 fields, and the header has 3"},
-  {"a row with too many fields", "city,country\nQuito,Ecuador,extra\n", city_columns, 2, "", "line 2: it has 3 fields, and the header has 2"},
-  {"an empty line as a row", "city,country\n\nQuito,Ecuador\n", city_columns, 2, "", "line 2: it has 0 fields, and the header has 2"},
-  {"a wrong row after a good one", "city,country\nQuito,Ecuador\nLima,Peru,extra\nCusco,Peru\n", city_columns, 2, "2[Quito][Ecuador]", "line 3: it has 3 fields, and the header has 2"},
-  {"a quote that never closes in a row", "city,country\n\"Quito,Ecuador\n", city_columns, 2, "", "line 2: the quote that opens here never closes"},
-  {"a quote that never closes in the header", "\"city,country\n", city_columns, 2, "", "line 1: the quote that opens here never closes"},
-  {"a zero byte in a row", "city,country\nQui@to,Ecuador\n", city_columns, 2, "", "line 2: it holds a zero byte"},
+  {"two rows", "city,country\nQuito,Ecuador\nLima,Peru\n", city_columns, 2, "2[Quito][Ecuador] 3[Lima][Peru]", CSV_OK, ""},
+  {"two rows, no line break at the end", "city,country\nQuito,Ecuador\nLima,Peru", city_columns, 2, "2[Quito][Ecuador] 3[Lima][Peru]", CSV_OK, ""},
+  {"a header only", "city,country\n", city_columns, 2, "", CSV_OK, ""},
+  {"a header only, no line break", "city,country", city_columns, 2, "", CSV_OK, ""},
+  {"an empty file", "", city_columns, 2, "", CSV_WRONG_FORM, "line 1: the file has no header"},
+  {"a byte-order mark alone", "\xEF\xBB\xBF", city_columns, 2, "", CSV_WRONG_FORM, "line 1: the file has no header"},
+  {"a byte-order mark before the header", "\xEF\xBB\xBF" "city,country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", CSV_OK, ""},
+  {"CRLF lines", "city,country\r\nQuito,Ecuador\r\n", city_columns, 2, "2[Quito][Ecuador]", CSV_OK, ""},
+  {"a quoted header field", "\"city\",country\nQuito,Ecuador\n", city_columns, 2, "2[Quito][Ecuador]", CSV_OK, ""},
+  {"a quoted row field", "city,country\n\"Quito, Ecuador\",Peru\n", city_columns, 2, "2[Quito, Ecuador][Peru]", CSV_OK, ""},
+  {"an empty field in a row", "city,country\n,Peru\n", city_columns, 2, "2[][Peru]", CSV_OK, ""},
+  {"one column", "name\nAda\nGrace\n", name_columns, 1, "2[Ada] 3[Grace]", CSV_OK, ""},
+  {"a header field that differs in case", "City,country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"City\", and \"city\" is expected"},
+  {"the second header field is wrong", "city,land\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 2 is \"land\", and \"country\" is expected"},
+  {"a header field that only begins with its name", "cityX,country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"cityX\", and \"city\" is expected"},
+  {"a header field that is only the beginning of its name", "cit,country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"cit\", and \"city\" is expected"},
+  {"an empty header field", ",country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"\", and \"city\" is expected"},
+  {"a header field with a space behind its name", "city ,country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"city \", and \"city\" is expected"},
+  {"a header field with a line break", "\"ci\nty\",country\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header field 1 is \"ci ty\", and \"city\" is expected"},
+  {"an empty header line", "\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header has 0 fields, and 2 are expected"},
+  {"a header with too many fields", "city,country,note\nQuito,Ecuador,high\n", city_columns, 2, "", CSV_WRONG_HEADER, "line 1: the header has 3 fields, and 2 are expected"},
+  {"a row with too few fields", "city,country,note\nQuito,Ecuador\n", city_note_columns, 3, "", CSV_WRONG_FORM, "line 2: it has 2 fields, and the header has 3"},
+  {"a row with too many fields", "city,country\nQuito,Ecuador,extra\n", city_columns, 2, "", CSV_WRONG_FORM, "line 2: it has 3 fields, and the header has 2"},
+  {"an empty line as a row", "city,country\n\nQuito,Ecuador\n", city_columns, 2, "", CSV_WRONG_FORM, "line 2: it has 0 fields, and the header has 2"},
+  {"a wrong row after a good one", "city,country\nQuito,Ecuador\nLima,Peru,extra\nCusco,Peru\n", city_columns, 2, "2[Quito][Ecuador]", CSV_WRONG_FORM, "line 3: it has 3 fields, and the header has 2"},
+  {"a quote that never closes in a row", "city,country\n\"Quito,Ecuador\n", city_columns, 2, "", CSV_WRONG_FORM, "line 2: the quote that opens here never closes"},
+  {"a quote that never closes in the header", "\"city,country\n", city_columns, 2, "", CSV_WRONG_FORM, "line 1: the quote that opens here never closes"},
+  {"a zero byte in a row", "city,country\nQui@to,Ecuador\n", city_columns, 2, "", CSV_WRONG_FORM, "line 2: it holds a zero byte"},
 };
 
 /**
@@ -683,8 +690,7 @@ static size_t check_table(const struct table_case *table_case, const struct csv_
   start_description(&description);
   const struct csv_table table = {.columns = table_case->columns, .column_count = table_case->column_count, .visit_row = describe_row, .context = &description, .format = format};
   struct table_result result = read_text(table_case->text, &table);
-  enum csv_status status = (table_case->error[0] == '\0') ? CSV_OK : CSV_WRONG_FORM;
-  bool is_as_expected = is_result(&result, status, table_case->error) && strcmp(description.text, table_case->expected) == 0;
+  bool is_as_expected = is_result(&result, table_case->status, table_case->error) && strcmp(description.text, table_case->expected) == 0;
   return unit_test_report(SUBJECT, table_case->name, is_as_expected);
 }
 
@@ -695,7 +701,7 @@ static size_t check_table(const struct table_case *table_case, const struct csv_
  *   The number of checks that failed.
  */
 static size_t check_tables(void) {
-  static const struct table_case semicolon_case = {"a semicolon and another quote", "city;country\n'Quito;1';\"Ecuador\"\n", city_columns, 2, "2[Quito;1][\"Ecuador\"]", ""};
+  static const struct table_case semicolon_case = {"a semicolon and another quote", "city;country\n'Quito;1';\"Ecuador\"\n", city_columns, 2, "2[Quito;1][\"Ecuador\"]", CSV_OK, ""};
   size_t failures = check_table(&semicolon_case, &semicolon_format);
   for (size_t i = 0; i < sizeof(table_cases) / sizeof(table_cases[0]); i++) {
     failures += check_table(&table_cases[i], NULL);
@@ -1016,7 +1022,7 @@ static size_t check_long_name(const struct long_name *found, const struct long_n
 
   // It fits, as the reason of the library does.
   (void)snprintf(expected_reason, sizeof(expected_reason), "line 1: the header field 1 is \"%s\", and \"%s\" is expected", found->shown, expected->shown);
-  bool is_as_expected = is_result(&result, CSV_WRONG_FORM, expected_reason);
+  bool is_as_expected = is_result(&result, CSV_WRONG_HEADER, expected_reason);
   return unit_test_report(SUBJECT, name, is_as_expected);
 }
 
@@ -1132,7 +1138,10 @@ static bool is_damaged_copy_right(const char *text, size_t length, void *context
   const struct csv_table table = {.columns = city_note_columns, .column_count = DAMAGED_COLUMN_COUNT, .visit_row = count_wrong_row, .context = &wrong_count};
   struct table_result result = read_stream(stream, &table);
   fclose(stream);
-  enum csv_status expected_status = (result.text[0] == '\0') ? CSV_OK : CSV_WRONG_FORM;
+  static const char header_start[] = "line 1: the header ";
+  bool is_header_wrong = (strncmp(result.text, header_start, sizeof(header_start) - 1) == 0);
+  enum csv_status refused_status = is_header_wrong ? CSV_WRONG_HEADER : CSV_WRONG_FORM;
+  enum csv_status expected_status = (result.text[0] == '\0') ? CSV_OK : refused_status;
   return wrong_count == 0 && result.status == expected_status;
 }
 

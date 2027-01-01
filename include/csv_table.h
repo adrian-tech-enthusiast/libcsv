@@ -137,8 +137,9 @@ struct csv_table {
  *   NULL.
  *
  * @return enum csv_status
- *   CSV_OK when every row was accepted, also for a header with no rows. CSV_WRONG_FORM when the
- *   text breaks a rule, or the header or a row is wrong. CSV_OPEN_LINE when the last line break is
+ *   CSV_OK when every row was accepted, also for a header with no rows. CSV_WRONG_HEADER when the
+ *   first record isn't the header of the table. CSV_WRONG_FORM when the text breaks a rule, a row
+ *   has another number of fields, or the file is empty. CSV_OPEN_LINE when the last line break is
  *   missing where the table needs it. CSV_CALLBACK_FAILED when visit_row refuses a row.
  *   CSV_TOO_LARGE for a record above the limit, CSV_READ_FAILED when the system refuses,
  *   CSV_NO_MEMORY, and CSV_BAD_ARGUMENT for a stream or a table that is NULL, for a table that is

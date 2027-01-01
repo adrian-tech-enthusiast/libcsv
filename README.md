@@ -256,11 +256,11 @@ It prints:
 Line 2: [Quito] [Ecuador]
 ```
 
-A row that does not match the header, or a header that is not the one given, ends the reading with
-`CSV_WRONG_FORM`, and its error gives a sentence such as
-`line 3: it has 2 fields, and the header has 3` or
-`line 1: the header field 2 is "land", and "country" is expected`. A row that your function refuses
-ends it with `CSV_CALLBACK_FAILED`. The table can have a limit for its records too, in its
+A row that doesn't fit the header ends the reading with `CSV_WRONG_FORM`, and its error gives a
+sentence such as `line 3: it has 2 fields, and the header has 3`. A header that isn't the one given
+ends it with `CSV_WRONG_HEADER`: the file is a table of another kind or version, and the sentence
+is `line 1: the header field 2 is "land", and "country" is expected`. A row that your function
+refuses ends it with `CSV_CALLBACK_FAILED`. The table can have a limit for its records too, in its
 `max_record_size`. Without one, a quote that is missing makes the rest of the file one field in
 memory.
 

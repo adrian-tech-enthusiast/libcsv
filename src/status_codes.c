@@ -32,7 +32,7 @@ const char* csv_status_text(enum csv_status status) {
     case CSV_TOO_LARGE:
       return "A record is above the limit.";
     case CSV_WRONG_FORM:
-      return "The text breaks a rule of the format, or the table isn't the one expected.";
+      return "The text breaks a rule of the format, or a row doesn't fit its table.";
     case CSV_READ_FAILED:
       return "The system could not read the file.";
     case CSV_WRITE_FAILED:
@@ -41,6 +41,8 @@ const char* csv_status_text(enum csv_status status) {
       return "The function of the caller refused a row.";
     case CSV_OPEN_LINE:
       return "The last line has no line break, so it may have been cut off.";
+    case CSV_WRONG_HEADER:
+      return "The header isn't the one of this table.";
     default:
       return "This number is no status of libcsv.";
   }

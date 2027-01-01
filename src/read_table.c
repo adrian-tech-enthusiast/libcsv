@@ -156,7 +156,7 @@ static enum csv_status check_line_break(struct table_reading *reading, const str
  *   Which name is wrong, from 0.
  *
  * @return enum csv_status
- *   CSV_WRONG_FORM.
+ *   CSV_WRONG_HEADER.
  */
 static enum csv_status refuse_name(struct table_reading *reading, const struct csv_record *header, size_t index) {
   char found_name[SHOWN_NAME_SIZE];
@@ -173,7 +173,7 @@ static enum csv_status refuse_name(struct table_reading *reading, const struct c
 
   // A quoted name can have a line break, and the reason is one line.
   utf8_replace_controls(reason);
-  return refuse_table(reading, CSV_WRONG_FORM, header->line_number, reason);
+  return refuse_table(reading, CSV_WRONG_HEADER, header->line_number, reason);
 }
 
 /**
@@ -185,14 +185,14 @@ static enum csv_status refuse_name(struct table_reading *reading, const struct c
  *   The header.
  *
  * @return enum csv_status
- *   CSV_OK when the header is as expected; otherwise CSV_WRONG_FORM.
+ *   CSV_OK when the header is as expected; otherwise CSV_WRONG_HEADER.
  */
 static enum csv_status check_header(struct table_reading *reading, const struct csv_record *header) {
   const struct csv_table *table = reading->table;
   if (header->field_count != table->column_count) {
     char reason[CSV_REASON_SIZE];
     (void)snprintf(reason, sizeof(reason), "the header has %zu fields, and %zu are expected", header->field_count, table->column_count); // It fits, with two numbers of 20 digits.
-    return refuse_table(reading, CSV_WRONG_FORM, header->line_number, reason);
+    return refuse_table(reading, CSV_WRONG_HEADER, header->line_number, reason);
   }
   for (size_t i = 0; i < table->column_count; i++) {
     if (strcmp(header->fields[i], table->columns[i]) != 0) {
@@ -284,6 +284,7 @@ static enum csv_status read_header(struct table_reading *reading) {
   const struct csv_record *header = NULL;
   enum csv_record_status found = csv_read_record(reading->reader, &header, &reading->error);
   if (found == CSV_END) {
+    // An empty file isn't a table of another kind, so its form is what is wrong.
     return refuse_table(reading, CSV_WRONG_FORM, 1, "the file has no header");
   }
   if (found == CSV_RECORD_FAILED) {

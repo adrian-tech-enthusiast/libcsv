@@ -89,13 +89,14 @@ static const struct status_case status_cases[] = {
   {"the sentence of CSV_BAD_ARGUMENT", CSV_BAD_ARGUMENT, "The call is wrong: something that it needs is missing or makes no sense."},
   {"the sentence of CSV_NO_MEMORY", CSV_NO_MEMORY, "There is not enough memory."},
   {"the sentence of CSV_TOO_LARGE", CSV_TOO_LARGE, "A record is above the limit."},
-  {"the sentence of CSV_WRONG_FORM", CSV_WRONG_FORM, "The text breaks a rule of the format, or the table isn't the one expected."},
+  {"the sentence of CSV_WRONG_FORM", CSV_WRONG_FORM, "The text breaks a rule of the format, or a row doesn't fit its table."},
   {"the sentence of CSV_READ_FAILED", CSV_READ_FAILED, "The system could not read the file."},
   {"the sentence of CSV_WRITE_FAILED", CSV_WRITE_FAILED, "The system could not write the file."},
   {"the sentence of CSV_CALLBACK_FAILED", CSV_CALLBACK_FAILED, "The function of the caller refused a row."},
   {"the sentence of CSV_OPEN_LINE", CSV_OPEN_LINE, "The last line has no line break, so it may have been cut off."},
+  {"the sentence of CSV_WRONG_HEADER", CSV_WRONG_HEADER, "The header isn't the one of this table."},
   {"the sentence of -1", (enum csv_status)-1, "This number is no status of libcsv."},
-  {"the sentence of the number behind the last status", (enum csv_status)(CSV_OPEN_LINE + 1), "This number is no status of libcsv."},
+  {"the sentence of the number behind the last status", (enum csv_status)(CSV_WRONG_HEADER + 1), "This number is no status of libcsv."},
 };
 
 /**

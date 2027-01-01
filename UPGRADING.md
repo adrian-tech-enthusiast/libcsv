@@ -48,6 +48,9 @@ The compiler finds none of these:
   now: version 4 cut it earlier, because its line stood in the same room.
 - **`csv_read_table()` has a status for each kind of refusal.** Version 4 gave 1 for each of them,
   so `status == 1` is only a wrong call now. Ask for `status != CSV_OK`.
+- **A header that isn't the table's one has a status of its own.** Who compared the beginning of the
+  reason with `line 1: the header ` asks for `CSV_WRONG_HEADER` now. An empty file has no header, so
+  it gives `CSV_WRONG_FORM`.
 - **`csv_reader_has_open_line()` gives a `bool`,** and so is `needs_last_line_break` one.
 - **A call of `csv_read_record()` without a place for the record** is refused, and the reader goes
   on with the next call. Version 4 ended the reading for good.

@@ -66,8 +66,8 @@ enum csv_status {
   CSV_TOO_LARGE = 3,
 
   /**
-   * The text breaks a rule of the format, or a table doesn't have the header or the rows that it
-   * should have. The error has the line and the reason.
+   * The text breaks a rule of the format, a row doesn't have as many fields as the header of its
+   * table, or a table has no header at all. The error has the line and the reason.
    */
   CSV_WRONG_FORM = 4,
 
@@ -91,6 +91,12 @@ enum csv_status {
    * cut off. The error has the line.
    */
   CSV_OPEN_LINE = 8,
+
+  /**
+   * The first record isn't the header of the table: it has another number of names, or another
+   * name. So the file is a table of another kind, or of another version.
+   */
+  CSV_WRONG_HEADER = 9,
 };
 
 /**
