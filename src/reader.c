@@ -240,16 +240,18 @@ struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_for
   start_reader(reader, stream);
   struct csv_format used_format = csv_internal_choose_format(format);
   csv_internal_parser_init(&reader->parser, &used_format, max_record_size);
+  csv_internal_clear_error(error);
   return reader;
 }
 
 /** {@inheritdoc} */
-struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size) {
-  if (stream == NULL) {
+struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, struct csv_error *error) {
+  if (stream == NULL || max_record_size == 0) {
+    const char *reason = (stream == NULL) ? "the stream is NULL" : "the limit is 0, and CSV_NO_LIMIT takes every record";
+    csv_internal_set_error(error, CSV_BAD_ARGUMENT, 0, reason);
     return NULL;
   }
-
-  return csv_internal_reader_create(stream, format, max_record_size, CSV_READER_BLOCK_SIZE, NULL);
+  return csv_internal_reader_create(stream, format, max_record_size, CSV_READER_BLOCK_SIZE, error);
 }
 
 /** {@inheritdoc} */

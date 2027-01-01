@@ -101,7 +101,7 @@ static enum csv_status fill_builder(struct csv_record_builder *builder, const ch
 
   // It needs no limit: the text is in memory already.
   struct csv_parser parser;
-  csv_internal_parser_init(&parser, &used_format, 0);
+  csv_internal_parser_init(&parser, &used_format, CSV_NO_LIMIT);
   enum csv_parser_result result = take_whole_text(&parser, text, length);
   if (result == CSV_PARSER_REFUSED) {
     csv_internal_copy_error(error, &parser.error);

@@ -32,6 +32,7 @@ The compiler finds each of these places:
 | Version 4 | Version 5 |
 |---|---|
 | `csv_read_record(reader, &record)`, whose status is an `enum csv_status` with `CSV_FAILURE` | `csv_read_record(reader, &record, &error)`, whose status is an `enum csv_record_status` with `CSV_RECORD_FAILED`. The error may be `NULL` |
+| `csv_reader_create(stream, format, limit)` | `csv_reader_create(stream, format, limit, &error)`, whose last argument may be `NULL` |
 | `csv_reader_error(reader)` | gone. The error of `csv_read_record()` has it |
 | `csv_parse_record(text, length, format, reason)`, which gives the record | `csv_parse_record(text, length, format, &record, &error)`, which gives a status |
 | `csv_read_table(stream, &table, reason)` | `csv_read_table(stream, &table, &error)` |
@@ -41,6 +42,11 @@ The compiler finds each of these places:
 
 The compiler finds none of these:
 
+- **A limit of 0 is refused.** `csv_reader_create()` gives `NULL` for it, and its error says why.
+  Who wants no limit writes `CSV_NO_LIMIT`.
+- **A table that names no limit has one:** `csv_read_table()` refuses a record above 1 MiB with
+  `CSV_TOO_LARGE`. Write `.max_record_size = CSV_NO_LIMIT` for a table that can have larger ones, or
+  a limit of your own.
 - **A sum of statuses says nothing.** `status += csv_write_record(...)` compiles as long as `status`
   is an `int`. Compare each answer with `CSV_OK`.
 - **The reason has no line.** `error.reason` is `it holds a zero byte`, and `error.line` the number.

@@ -361,7 +361,7 @@ static size_t check_records_in_files(const struct random_format *random_format, 
   const struct csv_format *format = &random_format->format;
   size_t refused_count = write_records(format, stream);
   int seek_status = fseek(stream, 0, SEEK_SET);
-  struct csv_reader *reader = csv_reader_create(stream, format, 0);
+  struct csv_reader *reader = csv_reader_create(stream, format, CSV_NO_LIMIT, NULL);
   bool come_back = gives_random_records(reader, format, copy);
   csv_reader_destroy(&reader);
   size_t failures = unit_test_report(random_format->subject, "they come back", refused_count == 0 && seek_status == 0 && come_back);
@@ -428,7 +428,7 @@ static int read_text(struct random_text *text, struct reading *reading) {
   if (stream == NULL) {
     return 1;
   }
-  struct csv_reader *reader = csv_internal_reader_create(stream, NULL, 0, text->block_size, NULL);
+  struct csv_reader *reader = csv_internal_reader_create(stream, NULL, CSV_NO_LIMIT, text->block_size, NULL);
   read_to_end(reader, NULL, reading);
   csv_reader_destroy(&reader);
   fclose(stream);

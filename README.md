@@ -121,13 +121,13 @@ repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, wh
 
 int main(void) {
   // NULL is a comma and a double quote. A record may take 65,536 bytes.
-  struct csv_reader *reader = csv_reader_create(stdin, NULL, 65536);
+  struct csv_error error;
+  struct csv_reader *reader = csv_reader_create(stdin, NULL, 65536, &error);
   if (reader == NULL) {
-    fprintf(stderr, "Error: there is no memory left.\n");
+    fprintf(stderr, "Error: %s.\n", error.reason);
     return EXIT_FAILURE;
   }
   const struct csv_record *record = NULL;
-  struct csv_error error;
   enum csv_record_status status = csv_read_record(reader, &record, &error);
   while (status == CSV_RECORD) {
     printf("Line %zu:", record->line_number);
@@ -175,7 +175,8 @@ Error: line 5: the quote that opens here never closes.
 - **An empty line is a record with no fields.** Rows may have different lengths: how many fields a
   row must have is your program's rule.
 - **The limit** counts the bytes of a record in the file, its quotes and delimiters too. In memory,
-  a record can take much more, because each field has a pointer and a length. Pass 0 for no limit.
+  a record can take much more, because each field has a pointer and a length. `CSV_NO_LIMIT` takes
+  every record, and 0 is refused.
 - **A last line without a line break** is a record too, and `csv_reader_has_open_line()` says so,
   because the file can be cut off there: `12.5` can be the beginning of `12.57`.
 - **From a pipe that stays open,** a record comes only when a whole block of the file is there, or
@@ -258,11 +259,12 @@ Line 2: [Quito] [Ecuador]
 
 A row that doesn't fit the header ends the reading with `CSV_WRONG_FORM`, and its error gives a
 sentence such as `line 3: it has 2 fields, and the header has 3`. A header that isn't the one given
-ends it with `CSV_WRONG_HEADER`: the file is a table of another kind or version, and the sentence
-is `line 1: the header field 2 is "land", and "country" is expected`. A row that your function
-refuses ends it with `CSV_CALLBACK_FAILED`. The table can have a limit for its records too, in its
-`max_record_size`. Without one, a quote that is missing makes the rest of the file one field in
-memory.
+ends it with `CSV_WRONG_HEADER`: the file is a table of another kind or version, and the sentence is
+`line 1: the header field 2 is "land", and "country" is expected`. A row that your function refuses
+ends it with `CSV_CALLBACK_FAILED`.
+
+A table that names no limit refuses a record above 1 MiB, because a quote that is missing makes the
+rest of the file one field in memory. Its `max_record_size` takes another limit, or `CSV_NO_LIMIT`.
 
 A file that your own program wrote ends with a line break. When it doesn't, it was cut off, and
 `12.5` in its last field can be the beginning of `12.57`. With `.needs_last_line_break = true` in

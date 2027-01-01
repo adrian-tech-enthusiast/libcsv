@@ -36,7 +36,7 @@
 #define SUBJECT "csv_read_table()"
 
 /**
- * The length of a field that is larger than any limit which a program would choose.
+ * The length of a field that fills many blocks of the reader.
  */
 #define LONG_FIELD_LENGTH 1000000
 
@@ -278,6 +278,56 @@ static const struct csv_format semicolon_format = {.delimiter = ';', .quote = '\
  * A format whose quote was left out.
  */
 static const struct csv_format format_without_quote = {.delimiter = ';'};
+
+/**
+ * A table with one long row, and the limit that it is read with.
+ */
+struct large_row {
+
+  /**
+   * What the limit is.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The limit, or 0 for a table that names none.
+   *
+   * @var size_t max_record_size.
+   */
+  size_t max_record_size;
+
+  /**
+   * The size of the row in the file, without its line break.
+   *
+   * @var size_t row_size.
+   */
+  size_t row_size;
+
+  /**
+   * The status expected.
+   *
+   * @var enum csv_status status.
+   */
+  enum csv_status status;
+
+  /**
+   * The reason expected; empty when the row fits.
+   *
+   * @var const char *error.
+   */
+  const char *error;
+};
+
+/**
+ * Rows at the limit of a table that names none: 1,048,576 bytes.
+ */
+static const struct large_row large_rows[] = {
+  {"a table without a limit takes a row of 1 MiB", 0, CSV_DEFAULT_RECORD_SIZE, CSV_OK, ""},
+  {"a table without a limit refuses a row of one byte more", 0, CSV_DEFAULT_RECORD_SIZE + 1, CSV_TOO_LARGE, "line 2: the record that starts here is larger than 1048576 bytes"},
+  {"CSV_NO_LIMIT takes this row", CSV_NO_LIMIT, CSV_DEFAULT_RECORD_SIZE + 1, CSV_OK, ""},
+};
 
 /**
  * The tables, and what comes of each.
@@ -828,18 +878,58 @@ static size_t check_limits(void) {
  *
  * @param FILE *stream
  *   Receives the table, and stands at its start afterwards.
+ * @param size_t field_length
+ *   The length of the field. The row has eight bytes more.
  *
  * @return int
  *   0 on success; otherwise another number.
  */
-static int write_long_table(FILE *stream) {
+static int write_long_table(FILE *stream, size_t field_length) {
   fputs("city,country\n", stream);
-  for (size_t i = 0; i < LONG_FIELD_LENGTH; i++) {
+  for (size_t i = 0; i < field_length; i++) {
     char byte = make_long_byte(i);
     fputc(byte, stream);
   }
   fputs(",Ecuador\n", stream);
   return fseek(stream, 0, SEEK_SET);
+}
+
+/**
+ * Read a table with a row at the limit that it has without one of its own.
+ *
+ * @param const struct large_row *row
+ *   The row and its limit.
+ *
+ * @return size_t
+ *   The number of checks that failed: 0 or 1.
+ */
+static size_t check_large_row(const struct large_row *row) {
+  FILE *stream = open_text("");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, "a temporary file can't be made", false);
+  }
+  size_t rest_length = strlen(",Ecuador");
+  int write_status = write_long_table(stream, row->row_size - rest_length);
+  struct csv_table table = city_table;
+  table.max_record_size = row->max_record_size;
+  struct table_result result = read_stream(stream, &table);
+  fclose(stream);
+  bool is_as_expected = write_status == 0 && is_result(&result, row->status, row->error);
+  return unit_test_report(SUBJECT, row->name, is_as_expected);
+}
+
+/**
+ * Read each of the large rows.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_large_rows(void) {
+  size_t failures = 0;
+  for (size_t i = 0; i < sizeof(large_rows) / sizeof(large_rows[0]); i++) {
+    failures += check_large_row(&large_rows[i]);
+  }
+  return failures;
 }
 
 /**
@@ -853,9 +943,9 @@ static size_t check_missing_limit(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, "a temporary file can't be made", false);
   }
-  int write_status = write_long_table(stream);
+  int write_status = write_long_table(stream, LONG_FIELD_LENGTH);
   size_t right_count = 0;
-  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = count_long_row, .context = &right_count};
+  const struct csv_table table = {.columns = city_columns, .column_count = 2, .visit_row = count_long_row, .context = &right_count, .max_record_size = CSV_NO_LIMIT};
   struct table_result result = read_stream(stream, &table);
   fclose(stream);
   bool is_as_expected = write_status == 0 && right_count == 1 && is_result(&result, CSV_OK, "");
@@ -1152,6 +1242,7 @@ size_t run_read_table_unit_tests(void) {
   failures += check_visitors();
   failures += check_limits();
   failures += check_missing_limit();
+  failures += check_large_rows();
   failures += check_old_error();
   failures += check_wide_stream();
   failures += check_reason_without_an_end();

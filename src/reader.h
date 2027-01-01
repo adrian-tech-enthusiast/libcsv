@@ -126,14 +126,13 @@ struct csv_reader {
  * @param const struct csv_format *format
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
- *   The most bytes a record may take. 0 is no limit.
+ *   The most bytes a record may take, or CSV_NO_LIMIT.
  * @param size_t block_size
  *   The number of bytes to read at a time, at least 1: CSV_READER_BLOCK_SIZE, or a small
  *   number in a test, so that a block ends anywhere in a record. The first block has room
  *   for the byte-order mark, whatever the size.
  * @param struct csv_error *error
- *   Receives the reason when the format is refused or there is no memory left; otherwise it
- *   stays as it is. It may be NULL.
+ *   Receives the reason when the format is refused or there is no memory left. It may be NULL.
  *
  * @return struct csv_reader*
  *   The reader, which csv_reader_destroy() frees; NULL after a refusal.

@@ -51,8 +51,7 @@ struct csv_format {
 /**
  * Check a format, as each function does that takes one.
  *
- * csv_reader_create() gives NULL for a format that is refused and for missing memory. A program
- * that takes its format from a user asks here first, and can say which of the two it is.
+ * A program that takes its format from a user can ask here before it opens a file.
  *
  * @param const struct csv_format *format
  *   The format, or NULL for a comma and a double quote.
