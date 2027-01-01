@@ -60,6 +60,8 @@ enum csv_status csv_write_record(FILE *stream, const struct csv_format *format, 
   if (stream == NULL || !str_are_given(fields, field_count) || csv_check_format(format) != CSV_OK) {
     return CSV_BAD_ARGUMENT;
   }
+
+  // libfile has file_is_wide_stream() for this, but libcsv needs nothing else of libfile.
   if (fwide(stream, 0) > 0) {
     return CSV_BAD_ARGUMENT;
   }
