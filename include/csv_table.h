@@ -41,7 +41,8 @@
  *   The error of the table, never NULL, with an empty reason before each row. A function that
  *   refuses the row writes its sentence into the reason: csv_refuse_row() does it for a text, and
  *   snprintf() with sizeof(error->reason) for one with numbers. The line is the table's: the
- *   function leaves it out of its sentence.
+ *   function leaves it out of its sentence. A field can be shown in it as it is: each control
+ *   character, such as a line break, becomes one space afterwards.
  * @param void *context
  *   The context of the table, unchanged. It may be NULL.
  *
@@ -133,8 +134,8 @@ struct csv_table {
  * @param struct csv_error *error
  *   Receives the line and the reason of a refusal: the reader's own, a header or a row that is
  *   wrong, or what visit_row wrote. A wrong name in the header stands in the reason beside the
- *   expected one: up to 79 bytes of each, with a space for each control character. It may be
- *   NULL.
+ *   expected one: up to 79 bytes of each. A space stands for each control character of a reason,
+ *   so it is one line. It may be NULL.
  *
  * @return enum csv_status
  *   CSV_OK when every row was accepted, also for a header with no rows. CSV_WRONG_HEADER when the

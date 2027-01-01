@@ -151,6 +151,7 @@ static enum csv_parser_result continue_record(struct csv_reader *reader) {
 static enum csv_parser_result parse_record(struct csv_reader *reader) {
   csv_internal_parser_start_record(&reader->parser);
   if (!reader->is_started) {
+    // libfile has file_is_wide_stream() for this, but libcsv needs nothing else of libfile.
     if (fwide(reader->stream, 0) > 0) {
       // Such a stream gives no byte, so it would read like an empty file.
       return csv_internal_parser_refuse(&reader->parser, CSV_BAD_ARGUMENT, 0, "the stream was set to wide characters");

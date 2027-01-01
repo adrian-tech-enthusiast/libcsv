@@ -235,16 +235,15 @@ static enum csv_status check_row(struct table_reading *reading, const struct csv
  *   CSV_CALLBACK_FAILED.
  */
 static enum csv_status finish_visitor_error(struct csv_error *error, size_t line) {
-  // The visitor may have filled the whole room, without a zero byte at its end.
-  error->reason[CSV_REASON_SIZE - 1] = '\0';
-  size_t length = strlen(error->reason);
+  // The visitor may have filled the room without a zero byte, and cut its last character.
+  size_t length = str_end_text(error->reason, CSV_REASON_SIZE);
   if (length == 0) {
     csv_internal_set_error(error, CSV_CALLBACK_FAILED, line, "the visitor refused the row");
     return CSV_CALLBACK_FAILED;
   }
 
-  // A reason that fills the room may have been cut, in the middle of a character too.
-  str_end_cut_text(error->reason, CSV_REASON_SIZE, (int)length + 1);
+  // A reason mostly shows a field, which can have a line break, and the reason is one line.
+  utf8_replace_controls(error->reason);
   error->status = CSV_CALLBACK_FAILED;
   error->line = line;
   error->system_error = 0;
