@@ -273,11 +273,9 @@ static enum allocator_job_result read_file(void *context) {
   if (stream == NULL) {
     return ALLOCATOR_JOB_WRONG;
   }
-  enum allocator_job_result result = ALLOCATOR_JOB_FAILED;
-  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
-  if (reader != NULL) {
-    result = read_record(reader, fields);
-  }
+  struct csv_error error;
+  struct csv_reader *reader = csv_reader_create(stream, NULL, CSV_NO_LIMIT, &error);
+  enum allocator_job_result result = (reader == NULL) ? find_refusal(&error, 0) : read_record(reader, fields);
   csv_reader_destroy(&reader);
   fclose(stream);
   return result;
@@ -361,7 +359,7 @@ static size_t check_line_of_missing_memory(void) {
   if (stream == NULL) {
     return unit_test_report("csv_read_record()", "a temporary file can't be made", false);
   }
-  struct csv_reader *reader = csv_reader_create(stream, NULL, 0);
+  struct csv_reader *reader = csv_reader_create(stream, NULL, CSV_NO_LIMIT, NULL);
 
   // The first request is for the text, on line 1. The second one is for the fields, behind the
   // closing quote.

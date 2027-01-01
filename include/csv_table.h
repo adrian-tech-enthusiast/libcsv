@@ -95,8 +95,8 @@ struct csv_table {
   const struct csv_format *format;
 
   /**
-   * The most bytes a record may take, as for csv_reader_create(). It may be left out: 0 is no
-   * limit.
+   * The most bytes a record may take, as for csv_reader_create(). It may be left out: 0 is
+   * CSV_DEFAULT_RECORD_SIZE here. CSV_NO_LIMIT takes every record.
    *
    * @var size_t max_record_size.
    */

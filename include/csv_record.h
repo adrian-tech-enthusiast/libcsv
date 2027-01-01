@@ -15,15 +15,28 @@
 
 /**
  * @file csv_record.h
- * @brief One record of a CSV text: its fields, and how one is read from a text.
+ * @brief One record of a CSV text: its fields, the limit for its size, and how one is read from a
+ *   text.
  */
 
 #ifndef CSV_RECORD_H
 #define CSV_RECORD_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include "csv_format.h"
 #include "csv_status_codes.h"
+
+/**
+ * The limit that takes a record of every size. A limit of 0 is refused, so this name has to be
+ * written. Then one quote that is missing makes the rest of the file one field in memory.
+ */
+#define CSV_NO_LIMIT SIZE_MAX
+
+/**
+ * The limit of a table that names none: 1 MiB for a record.
+ */
+#define CSV_DEFAULT_RECORD_SIZE ((size_t)1 << 20)
 
 /**
  * One record: the fields of one row.

@@ -192,6 +192,27 @@ static size_t check_missing_places(void) {
 }
 
 /**
+ * Parse a text that is larger than the limit of a table. A text in memory has none.
+ *
+ * @return size_t
+ *   The number of checks that failed: 0 or 1.
+ */
+static size_t check_large_text(void) {
+  size_t length = CSV_DEFAULT_RECORD_SIZE + 1;
+  char *text = allocator_allocate_char(length);
+  if (text == NULL) {
+    return unit_test_report(SUBJECT, "there is no memory for a large text", false);
+  }
+  memset(text, 'x', length);
+  struct csv_record *record = NULL;
+  enum csv_status status = csv_parse_record(text, length, NULL, &record, NULL);
+  allocator_free(text);
+  bool is_as_expected = status == CSV_OK && record->field_count == 1 && record->lengths[0] == length;
+  csv_record_destroy(&record);
+  return unit_test_report(SUBJECT, "a text of more than 1 MiB has no limit", is_as_expected);
+}
+
+/**
  * Check what csv_record_destroy() does with the pointer of its caller.
  *
  * @return size_t
@@ -245,6 +266,7 @@ size_t run_parse_record_unit_tests(void) {
   size_t failures = check_texts();
   failures += check_refusals();
   failures += check_length();
+  failures += check_large_text();
   failures += check_destroy();
   return failures;
 }

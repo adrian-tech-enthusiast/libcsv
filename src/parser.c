@@ -20,7 +20,6 @@
  */
 
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <num_size.h>
 #include <state_machine.h>
@@ -225,7 +224,7 @@ static enum csv_status end_last_field(struct csv_parser *parser) {
 void csv_internal_parser_init(struct csv_parser *parser, const struct csv_format *format, size_t max_record_size) {
   parser->machine = &csv_internal_machine;
   parser->format = *format;
-  parser->max_record_size = (max_record_size == 0) ? SIZE_MAX : max_record_size;
+  parser->max_record_size = max_record_size;
   parser->line_number = 1;
   parser->quote_line_number = 0;
   csv_internal_clear_error(&parser->error);

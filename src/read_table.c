@@ -340,7 +340,11 @@ enum csv_status csv_read_table(FILE *stream, const struct csv_table *table, stru
     csv_internal_set_error(error, CSV_BAD_ARGUMENT, 0, wrong_argument);
     return CSV_BAD_ARGUMENT;
   }
-  reading.reader = csv_internal_reader_create(stream, table->format, table->max_record_size, CSV_READER_BLOCK_SIZE, &reading.error);
+
+  // A table that names no limit has one all the same: a quote that is missing makes the rest of the
+  // file one record.
+  size_t max_record_size = (table->max_record_size == 0) ? CSV_DEFAULT_RECORD_SIZE : table->max_record_size;
+  reading.reader = csv_internal_reader_create(stream, table->format, max_record_size, CSV_READER_BLOCK_SIZE, &reading.error);
   if (reading.reader != NULL && read_header(&reading) == CSV_OK) {
     read_rows(&reading);
   }

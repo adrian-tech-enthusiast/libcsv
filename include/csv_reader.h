@@ -51,15 +51,17 @@ struct csv_reader;
  *   The delimiter and the quote, or NULL.
  * @param size_t max_record_size
  *   The most bytes a record may take in the file, its quotes and delimiters included and the line
- *   break after it not. 0 is no limit. In memory, a record can take much more: each field has a
- *   pointer and a length of its own, so a record of delimiters alone takes 17 times its size or
- *   more where these have 8 bytes.
+ *   break after it not. CSV_NO_LIMIT takes every record, and 0 is refused. In memory, a record can
+ *   take much more: each field has a pointer and a length of its own, so a record of delimiters
+ *   alone takes 17 times its size or more where these have 8 bytes.
+ * @param struct csv_error *error
+ *   Receives why there is no reader: CSV_NO_MEMORY, or CSV_BAD_ARGUMENT for a stream that is NULL,
+ *   a limit of 0 and a format that is refused. It may be NULL.
  *
  * @return struct csv_reader*
- *   The reader, which the caller frees with csv_reader_destroy(). NULL when the stream is NULL, the
- *   format is refused, as csv_check_format() says, or there is no memory left.
+ *   The reader, which the caller frees with csv_reader_destroy(). NULL when there is none.
  */
-struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size);
+struct csv_reader* csv_reader_create(FILE *stream, const struct csv_format *format, size_t max_record_size, struct csv_error *error);
 
 /**
  * Read the next record.
