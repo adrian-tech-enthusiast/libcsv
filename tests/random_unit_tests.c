@@ -187,16 +187,23 @@ struct random_format {
    * @var const char *copy_name.
    */
   const char *copy_name;
+
+  /**
+   * The line about the tables of the writer.
+   *
+   * @var const char *table_name.
+   */
+  const char *table_name;
 };
 
 /**
  * The formats of the random records.
  */
 static const struct random_format formats[] = {
-  {{.delimiter = ',', .quote = '"'}, "random records with a comma", "random records with a comma give the same bytes when they are written again"},
-  {{.delimiter = ';', .quote = '"'}, "random records with a semicolon", "random records with a semicolon give the same bytes when they are written again"},
-  {{.delimiter = '\t', .quote = '\''}, "random records with a tab", "random records with a tab give the same bytes when they are written again"},
-  {{.delimiter = ' ', .quote = 'a'}, "random records with a space", "random records with a space give the same bytes when they are written again"},
+  {{.delimiter = ',', .quote = '"'}, "random records with a comma", "random records with a comma give the same bytes when they are written again", "the writer of a table and csv_write_record() give the same bytes with a comma"},
+  {{.delimiter = ';', .quote = '"'}, "random records with a semicolon", "random records with a semicolon give the same bytes when they are written again", "the writer of a table and csv_write_record() give the same bytes with a semicolon"},
+  {{.delimiter = '\t', .quote = '\''}, "random records with a tab", "random records with a tab give the same bytes when they are written again", "the writer of a table and csv_write_record() give the same bytes with a tab"},
+  {{.delimiter = ' ', .quote = 'a'}, "random records with a space", "random records with a space give the same bytes when they are written again", "the writer of a table and csv_write_record() give the same bytes with a space"},
 };
 
 /**
@@ -294,6 +301,80 @@ static size_t read_records_back(struct csv_reader *reader, const struct csv_form
     line_number += expected.line_break_count + 1;
   }
   return RECORD_COUNT;
+}
+
+/**
+ * Write a record as the header and as the one row of a table.
+ *
+ * @param FILE *stream
+ *   Receives the table.
+ * @param const struct csv_format *format
+ *   The format to write it in.
+ * @param const struct random_record *record
+ *   The record, with a field or more.
+ *
+ * @return enum csv_status
+ *   How the writer finished.
+ */
+static enum csv_status write_table(FILE *stream, const struct csv_format *format, const struct random_record *record) {
+  struct csv_writer writer = csv_writer_start(stream, format, record->fields, record->field_count);
+  for (size_t i = 0; i < record->field_count; i++) {
+    csv_writer_add_text(&writer, record->fields[i]);
+  }
+  csv_writer_end_row(&writer);
+  return csv_writer_finish(&writer, NULL);
+}
+
+/**
+ * Write random records twice: as tables, and with csv_write_record().
+ *
+ * @param const struct csv_format *format
+ *   The format to write them in.
+ * @param FILE *tables
+ *   Receives the tables of the writer.
+ * @param FILE *records
+ *   Receives the same records from csv_write_record().
+ *
+ * @return size_t
+ *   The number of records that one of the two refused.
+ */
+static size_t write_both(const struct csv_format *format, FILE *tables, FILE *records) {
+  struct prng prng = prng_start(SEED);
+  size_t refused_count = 0;
+  for (size_t i = 0; i < RECORD_COUNT; i++) {
+    struct random_record record;
+    make_record(&record, &prng);
+    enum csv_status expected_status = (record.field_count == 0) ? CSV_BAD_ARGUMENT : CSV_OK;
+    refused_count += (write_table(tables, format, &record) == expected_status) ? 0 : 1;
+    for (int j = 0; j < 2 && record.field_count > 0; j++) {
+      enum csv_status status = csv_write_record(records, format, record.fields, record.field_count, NULL);
+      refused_count += (status == CSV_OK) ? 0 : 1;
+    }
+  }
+  return refused_count;
+}
+
+/**
+ * Compare the writer with csv_write_record() in each format.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_tables(void) {
+  size_t failures = 0;
+  for (size_t i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+    FILE *tables = unit_test_open_text("");
+    FILE *records = unit_test_open_text("");
+    if (tables == NULL || records == NULL) {
+      return unit_test_report(formats[i].subject, "the files can't be made", false);
+    }
+    size_t refused_count = write_both(&formats[i].format, tables, records);
+    failures += unit_test_report(formats[i].subject, "the writer of a table takes each record", refused_count == 0);
+    failures += unit_test_streams(formats[i].table_name, tables, records);
+    fclose(tables);
+    fclose(records);
+  }
+  return failures;
 }
 
 /**
@@ -525,6 +606,7 @@ static size_t check_texts(void) {
 /** {@inheritdoc} */
 size_t run_random_unit_tests(void) {
   size_t failures = check_records();
+  failures += check_tables();
   failures += check_texts();
   return failures;
 }

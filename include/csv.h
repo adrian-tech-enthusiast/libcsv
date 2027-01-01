@@ -25,7 +25,7 @@
  * 3. csv_record.h has one record, and reads one from a text.
  * 4. csv_reader.h reads the records of a file, one after another.
  * 5. csv_table.h reads a table whose header is known.
- * 6. csv_writer.h writes one record.
+ * 6. csv_writer.h writes a table, or one record alone.
  *
  * @see https://www.rfc-editor.org/rfc/rfc4180
  *   RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files (2005),
