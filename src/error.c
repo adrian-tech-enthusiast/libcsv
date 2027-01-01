@@ -19,8 +19,8 @@
  */
 
 #include <stdint.h>
-#include <stdio.h>
 #include <str.h>
+#include <str_rule_exceptions.h>
 #include "error.h"
 
 _Static_assert(SIZE_MAX <= UINT64_MAX, "libcsv needs a size_t of at most 64 bits: each sentence has room for numbers of 20 digits");
@@ -60,8 +60,8 @@ void csv_error_text(const struct csv_error *error, char text_out[static CSV_ERRO
   size_t line = (error == NULL) ? 0 : error->line;
 
   if (line == 0) {
-    (void)snprintf(text_out, CSV_ERROR_TEXT_SIZE, "%s", reason); // It fits: the room is larger than a reason.
+    str_copy_text_into(reason, text_out, CSV_ERROR_TEXT_SIZE);
     return;
   }
-  (void)snprintf(text_out, CSV_ERROR_TEXT_SIZE, "line %zu: %s", line, reason); // It fits, with a line of 20 digits.
+  str_format_text(text_out, CSV_ERROR_TEXT_SIZE, "line %zu: %s", line, reason); // It fits, with a line of 20 digits.
 }
