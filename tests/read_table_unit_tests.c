@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+#include <str_rule_exceptions.h>
 #include <test.h>
 #include <test_damaged_texts.h>
 #include <test_files.h>
@@ -701,7 +702,7 @@ static enum csv_status show_field(const struct csv_record *row, struct csv_error
   if (strcmp(row->fields[0], expected) != 0) {
     return csv_refuse_row(error, "the field isn't the one of the file");
   }
-  (void)snprintf(error->reason, sizeof(error->reason), "the city '%s' isn't known", row->fields[0]); // It fits, with a short field.
+  str_format_text(error->reason, sizeof(error->reason), "the city '%s' isn't known", row->fields[0]);
   return CSV_CALLBACK_FAILED;
 }
 
