@@ -74,7 +74,7 @@ that uses libcsv doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | gives the larger one of two sizes |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | gives the larger one of two sizes |
 | [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | finds the byte-order mark, and takes the control characters out of a name |
 
 The parser's state machine comes from
@@ -88,12 +88,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
-these commands install version 5.0.0:
+these commands install version 5.1.0:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v5.0.0
+   VERSION=v5.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so.5 -o /usr/local/lib/libcsv.so.5
    sudo ln -sf libcsv.so.5 /usr/local/lib/libcsv.so
    for header in csv csv_format csv_reader csv_record csv_status_codes csv_table csv_writer; do
