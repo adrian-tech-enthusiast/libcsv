@@ -66,8 +66,8 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.1.1) or later | cuts a long text at a whole character, and tells whether each text is there |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | cuts a long text at a whole character, and tells whether each text is there |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libcsv doesn't need them:
