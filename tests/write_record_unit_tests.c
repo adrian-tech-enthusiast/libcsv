@@ -25,6 +25,8 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -37,6 +39,11 @@
  * The function that these tests check.
  */
 #define SUBJECT "csv_write_record()"
+
+/**
+ * The most fields that an array can have.
+ */
+#define MOST_FIELDS ((size_t)PTRDIFF_MAX / sizeof(const char*))
 
 /**
  * The most fields in a record of these tests.
@@ -299,6 +306,31 @@ static size_t check_null_arguments(void) {
 }
 
 /**
+ * Check numbers of fields that no record can have. Behind the two fields stands somebody else's
+ * memory, and nothing of it may come into the file.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_impossible_counts(void) {
+  FILE *stream = unit_test_open_text("");
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, "a temporary file can't be made", false);
+  }
+  const char *fields[] = {"id", "note"};
+  enum csv_status below = csv_write_record(stream, NULL, fields, (size_t)(3 - 4), NULL);
+  enum csv_status above = csv_write_record(stream, NULL, fields, MOST_FIELDS + 1, NULL);
+  size_t failures = unit_test_report(SUBJECT, "a number of fields that went below 0", below == CSV_BAD_ARGUMENT);
+  failures += unit_test_report(SUBJECT, "one field more than an array can have", above == CSV_BAD_ARGUMENT);
+  struct csv_writer writer = csv_writer_start(stream, NULL, fields, (size_t)(3 - 4));
+  enum csv_status table = csv_writer_finish(&writer, NULL);
+  failures += unit_test_report("csv_writer_start()", "a number of columns that went below 0", table == CSV_BAD_ARGUMENT);
+  bool is_empty = unit_test_has_stream_bytes(stream, "", 0);
+  fclose(stream);
+  return failures + unit_test_report(SUBJECT, "nothing is written for an impossible number of fields", is_empty);
+}
+
+/**
  * Check that records follow one another in a file.
  *
  * @return size_t
@@ -464,6 +496,7 @@ size_t run_write_record_unit_tests(void) {
   failures += check_refused_formats();
   failures += check_null_arguments();
   failures += check_records_in_a_row();
+  failures += check_impossible_counts();
   failures += check_failed_writes();
   failures += check_record_after_a_failed_one();
   failures += check_wide_stream();
