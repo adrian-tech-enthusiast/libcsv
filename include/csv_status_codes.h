@@ -51,8 +51,8 @@ enum csv_status {
 
   /**
    * The call is wrong: a pointer that it needs is NULL, a format is refused, a table has no
-   * columns, a reader has a limit of 0, a stream was set to wide characters, or a row of a
-   * csv_writer has a cell too few or too many.
+   * columns, a record has more fields than an array can have, a reader has a limit of 0, a stream
+   * was set to wide characters, or a row of a csv_writer has a cell too few or too many.
    */
   CSV_BAD_ARGUMENT = 1,
 
