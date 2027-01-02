@@ -90,12 +90,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
-these commands install version 5.1.2:
+these commands install version 5.1.3:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v5.1.2
+   VERSION=v5.1.3
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so.5 -o /usr/local/lib/libcsv.so.5
    sudo ln -sf libcsv.so.5 /usr/local/lib/libcsv.so
    for header in csv csv_format csv_reader csv_record csv_status_codes csv_table csv_writer; do

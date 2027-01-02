@@ -191,8 +191,9 @@ static enum csv_status refuse_name(struct table_reading *reading, const struct c
 static enum csv_status check_header(struct table_reading *reading, const struct csv_record *header) {
   const struct csv_table *table = reading->table;
   if (header->field_count != table->column_count) {
+    const char *ending = (header->field_count == 1) ? "" : "s";
     char reason[CSV_REASON_SIZE];
-    str_format_text(reason, sizeof(reason), "the header has %zu fields, and %zu are expected", header->field_count, table->column_count); // It fits, with two numbers of 20 digits.
+    str_format_text(reason, sizeof(reason), "the header has %zu field%s, and should have %zu", header->field_count, ending, table->column_count); // It fits, with two numbers of 20 digits.
     return refuse_table(reading, CSV_WRONG_HEADER, header->line_number, reason);
   }
   for (size_t i = 0; i < table->column_count; i++) {
@@ -219,8 +220,9 @@ static enum csv_status check_row(struct table_reading *reading, const struct csv
   if (row->field_count == column_count) {
     return CSV_OK;
   }
+  const char *ending = (row->field_count == 1) ? "" : "s";
   char reason[CSV_REASON_SIZE];
-  str_format_text(reason, sizeof(reason), "it has %zu fields, and the header has %zu", row->field_count, column_count); // It fits, with two numbers of 20 digits.
+  str_format_text(reason, sizeof(reason), "it has %zu field%s, and the header has %zu", row->field_count, ending, column_count); // It fits, with two numbers of 20 digits.
   return refuse_table(reading, CSV_WRONG_FORM, row->line_number, reason);
 }
 
