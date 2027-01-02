@@ -127,7 +127,7 @@ enum csv_status csv_parse_record(const char *text, size_t length, const struct c
   }
   struct csv_record_builder *builder = allocator_allocate(1, sizeof(*builder));
   if (builder == NULL) {
-    csv_internal_set_error(error, CSV_NO_MEMORY, 0, "there is no memory left");
+    csv_internal_set_error(error, CSV_NO_MEMORY, 0, CSV_MEMORY_REASON);
     return CSV_NO_MEMORY;
   }
   enum csv_status status = fill_builder(builder, text, length, format, error);

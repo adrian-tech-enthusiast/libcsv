@@ -189,7 +189,7 @@ static enum csv_record_status read_next_record(struct csv_reader *reader) {
  *   The number of bytes to read at a time.
  *
  * @return struct csv_reader*
- *   The reader, with only its block set; NULL when there is no memory left.
+ *   The reader, with only its block set; NULL when there is not enough memory.
  */
 static struct csv_reader* allocate_reader(size_t block_size) {
   struct csv_reader *reader = allocator_allocate(1, sizeof(*reader));
@@ -235,7 +235,7 @@ struct csv_reader* csv_internal_reader_create(FILE *stream, const struct csv_for
   }
   struct csv_reader *reader = allocate_reader(block_size);
   if (reader == NULL) {
-    csv_internal_set_error(error, CSV_NO_MEMORY, 0, "there is no memory left");
+    csv_internal_set_error(error, CSV_NO_MEMORY, 0, CSV_MEMORY_REASON);
     return NULL;
   }
   start_reader(reader, stream);

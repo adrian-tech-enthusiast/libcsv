@@ -34,7 +34,7 @@
 /**
  * The reason when a record finds no memory.
  */
-#define CSV_MEMORY_REASON "there is no memory left for the record"
+#define CSV_MEMORY_REASON "there is not enough memory"
 
 /**
  * What the parser found in the bytes it took.

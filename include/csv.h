@@ -27,6 +27,9 @@
  * 5. csv_table.h reads a table whose header is known.
  * 6. csv_writer.h writes a table, or one record alone.
  *
+ * The library keeps nothing between two calls, so several threads can use it at the same time, each
+ * with a reader, a record and a stream of its own.
+ *
  * @see https://www.rfc-editor.org/rfc/rfc4180
  *   RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files (2005),
  *   section 2. README.md lists where the library differs from its seven rules.

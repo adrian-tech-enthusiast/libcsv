@@ -36,6 +36,8 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 - **A last line that was cut off:** `csv_reader_has_open_line()` says when it has no line break, and
   `csv_read_table()` refuses such a file when you ask for that.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
+- **Several threads** can use it at the same time, each with a reader, a record and a stream of its
+  own: the library keeps nothing between two calls.
 
 ## Standards and papers
 
@@ -291,8 +293,8 @@ csv_record_destroy(&point);
 ```
 
 It gives `CSV_WRONG_FORM` when the text is wrong or holds more than one record, and `CSV_NO_MEMORY`
-when there is no memory left. `csv_record_destroy()` sets your pointer to `NULL`, so nobody uses the
-record by mistake.
+when there is not enough memory. `csv_record_destroy()` sets your pointer to `NULL`, so nobody uses
+the record by mistake.
 
 ### Example: write a table
 
