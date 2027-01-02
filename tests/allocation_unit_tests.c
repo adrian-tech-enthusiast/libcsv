@@ -164,8 +164,7 @@ static enum allocator_job_result find_result(bool is_right) {
  *   or on one of them; otherwise ALLOCATOR_JOB_WRONG.
  */
 static enum allocator_job_result find_refusal(const struct csv_error *error, size_t line_count) {
-  const char *expected_reason = (error->line == 0) ? "there is no memory left" : "there is no memory left for the record";
-  bool is_right = error->status == CSV_NO_MEMORY && error->line <= line_count && strcmp(error->reason, expected_reason) == 0;
+  bool is_right = error->status == CSV_NO_MEMORY && error->line <= line_count && strcmp(error->reason, "there is not enough memory") == 0;
   return is_right ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
 }
 
@@ -372,7 +371,7 @@ static size_t check_line_of_missing_memory(void) {
   size_t failures = unit_test_report("csv_read_record()", "memory is missing on the second line of a record", status == CSV_RECORD_FAILED);
   char reason[CSV_ERROR_TEXT_SIZE];
   csv_error_text(&error, reason);
-  failures += unit_test_text("the reason when memory is missing on the second line of a record", reason, "line 2: there is no memory left for the record");
+  failures += unit_test_text("the reason when memory is missing on the second line of a record", reason, "line 2: there is not enough memory");
   csv_reader_destroy(&reader);
   fclose(stream);
   return failures;
