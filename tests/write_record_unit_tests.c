@@ -355,8 +355,8 @@ static enum csv_status write_to_small_disk(const struct record_case *record, siz
  *   The record.
  *
  * @return bool
- *   True when csv_write_record() gives 1 each time, and 0 when there is room for the whole
- *   record; otherwise 0. Only fclose() can see then that the disk is full.
+ *   True when csv_write_record() refuses at each byte, and takes the record when there is room for
+ *   the whole one; otherwise false. Only fclose() can see then that the disk is full.
  */
 static bool is_each_failure_told(const struct record_case *record) {
   size_t length = strlen(record->expected);

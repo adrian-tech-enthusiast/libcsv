@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <str.h>
+#include <str_rule_exceptions.h>
 #include <utf8.h>
 #include "../include/csv_table.h"
 #include "error.h"
@@ -169,7 +170,7 @@ static enum csv_status refuse_name(struct table_reading *reading, const struct c
   char reason[CSV_REASON_SIZE];
 
   // It fits, with a number of 20 digits and two names of 79 bytes: this is the longest reason.
-  (void)snprintf(reason, sizeof(reason), "the header field %zu is \"%s\", and \"%s\" is expected", index + 1, found_name, expected_name);
+  str_format_text(reason, sizeof(reason), "the header field %zu is \"%s\", and \"%s\" is expected", index + 1, found_name, expected_name);
 
   // A quoted name can have a line break, and the reason is one line.
   utf8_replace_controls(reason);
@@ -191,7 +192,7 @@ static enum csv_status check_header(struct table_reading *reading, const struct 
   const struct csv_table *table = reading->table;
   if (header->field_count != table->column_count) {
     char reason[CSV_REASON_SIZE];
-    (void)snprintf(reason, sizeof(reason), "the header has %zu fields, and %zu are expected", header->field_count, table->column_count); // It fits, with two numbers of 20 digits.
+    str_format_text(reason, sizeof(reason), "the header has %zu fields, and %zu are expected", header->field_count, table->column_count); // It fits, with two numbers of 20 digits.
     return refuse_table(reading, CSV_WRONG_HEADER, header->line_number, reason);
   }
   for (size_t i = 0; i < table->column_count; i++) {
@@ -219,7 +220,7 @@ static enum csv_status check_row(struct table_reading *reading, const struct csv
     return CSV_OK;
   }
   char reason[CSV_REASON_SIZE];
-  (void)snprintf(reason, sizeof(reason), "it has %zu fields, and the header has %zu", row->field_count, column_count); // It fits, with two numbers of 20 digits.
+  str_format_text(reason, sizeof(reason), "it has %zu fields, and the header has %zu", row->field_count, column_count); // It fits, with two numbers of 20 digits.
   return refuse_table(reading, CSV_WRONG_FORM, row->line_number, reason);
 }
 

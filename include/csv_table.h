@@ -40,9 +40,9 @@
  * @param struct csv_error *error
  *   The error of the table, never NULL, with an empty reason before each row. A function that
  *   refuses the row writes its sentence into the reason: csv_refuse_row() does it for a text, and
- *   snprintf() with sizeof(error->reason) for one with numbers. The line is the table's: the
- *   function leaves it out of its sentence. A field can be shown in it as it is: each control
- *   character, such as a line break, becomes one space afterwards.
+ *   str_format_text() of libstr with sizeof(error->reason) for one with numbers. The line is the
+ *   table's: the function leaves it out of its sentence. A field can be shown in it as it is: each
+ *   control character, such as a line break, becomes one space afterwards.
  * @param void *context
  *   The context of the table, unchanged. It may be NULL.
  *

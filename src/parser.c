@@ -20,9 +20,9 @@
  */
 
 #include <stddef.h>
-#include <stdio.h>
 #include <num_size.h>
 #include <state_machine.h>
+#include <str_rule_exceptions.h>
 #include "error.h"
 #include "parser.h"
 
@@ -96,7 +96,7 @@ static enum csv_parser_result refuse_byte(struct csv_parser *parser) {
  */
 static enum csv_parser_result refuse_large_record(struct csv_parser *parser) {
   char reason[CSV_REASON_SIZE];
-  (void)snprintf(reason, sizeof(reason), "the record that starts here is larger than %zu bytes", parser->max_record_size); // It fits, with a number of 20 digits.
+  str_format_text(reason, sizeof(reason), "the record that starts here is larger than %zu bytes", parser->max_record_size); // It fits, with a number of 20 digits.
   return csv_internal_parser_refuse(parser, CSV_TOO_LARGE, parser->builder.record.line_number, reason);
 }
 
