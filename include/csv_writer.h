@@ -58,7 +58,8 @@
  *   CSV_OK when the stream has taken the record. Whether it is on the disk, only fflush() or
  *   fclose() can tell. CSV_WRITE_FAILED when a write fails, or the stream had an error from
  *   before: then nothing is written. CSV_BAD_ARGUMENT, with nothing written, when the stream, the
- *   list or a field is NULL, the format is refused, or the stream was set to wide characters.
+ *   list or a field is NULL, there are more fields than an array can have, such as a count that
+ *   went below 0, the format is refused, or the stream was set to wide characters.
  */
 enum csv_status csv_write_record(FILE *stream, const struct csv_format *format, const char *const *fields, size_t field_count, int *system_error_out);
 
@@ -136,7 +137,8 @@ struct csv_writer {
  * @param const char *const *columns
  *   The names of the header, column_count of them.
  * @param size_t column_count
- *   The number of names, and of cells in each row. 0 is refused.
+ *   The number of names, and of cells in each row. 0 is refused, and so are more than an array can
+ *   have.
  *
  * @return struct csv_writer
  *   The writer. When an argument is refused or the header can't be written, it has stopped already,

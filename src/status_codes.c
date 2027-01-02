@@ -34,9 +34,9 @@ const char* csv_status_text(enum csv_status status) {
     case CSV_WRONG_FORM:
       return "The text breaks a rule of the format, or a row doesn't fit its table.";
     case CSV_READ_FAILED:
-      return "The system could not read the file.";
+      return "The system couldn't read the file.";
     case CSV_WRITE_FAILED:
-      return "The system could not write the file.";
+      return "The system couldn't write the file.";
     case CSV_CALLBACK_FAILED:
       return "The function of the caller refused a row.";
     case CSV_OPEN_LINE:

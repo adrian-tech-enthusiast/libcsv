@@ -51,8 +51,8 @@ enum csv_status {
 
   /**
    * The call is wrong: a pointer that it needs is NULL, a format is refused, a table has no
-   * columns, a reader has a limit of 0, a stream was set to wide characters, or a row of a
-   * csv_writer has a cell too few or too many.
+   * columns, a record has more fields than an array can have, a reader has a limit of 0, a stream
+   * was set to wide characters, or a row of a csv_writer has a cell too few or too many.
    */
   CSV_BAD_ARGUMENT = 1,
 
@@ -73,12 +73,12 @@ enum csv_status {
   CSV_WRONG_FORM = 4,
 
   /**
-   * The system could not read the file. The error has the system's number.
+   * The system couldn't read the file. The error has the system's number.
    */
   CSV_READ_FAILED = 5,
 
   /**
-   * The system could not write, or the stream had an error from before.
+   * The system couldn't write, or the stream had an error from before.
    */
   CSV_WRITE_FAILED = 6,
 
@@ -138,8 +138,8 @@ struct csv_error {
 
   /**
    * The line of the file or the text, from 1. Lines are counted by their LF, also by one inside a
-   * quoted field. 0 when the reason has no line: a call is wrong, or the memory is missing before
-   * a line was read.
+   * quoted field. 0 when the reason has no line: a call is wrong, or there is not enough memory
+   * before a line was read.
    *
    * @var size_t line.
    */

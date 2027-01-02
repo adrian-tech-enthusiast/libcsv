@@ -132,7 +132,7 @@ struct csv_reader {
  *   number in a test, so that a block ends anywhere in a record. The first block has room
  *   for the byte-order mark, whatever the size.
  * @param struct csv_error *error
- *   Receives the reason when the format is refused or there is no memory left. It may be NULL.
+ *   Receives the reason when the format is refused or there is not enough memory. It may be NULL.
  *
  * @return struct csv_reader*
  *   The reader, which csv_reader_destroy() frees; NULL after a refusal.

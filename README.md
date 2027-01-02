@@ -36,6 +36,8 @@ the one of [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), the RFC for CSV.
 - **A last line that was cut off:** `csv_reader_has_open_line()` says when it has no line break, and
   `csv_read_table()` refuses such a file when you ask for that.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
+- **Several threads** can use it at the same time, each with a reader, a record and a stream of its
+  own: the library keeps nothing between two calls.
 
 ## Standards and papers
 
@@ -66,16 +68,16 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.1) or later | cuts a long text at a whole character, and tells whether each text is there |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.3.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.7.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.7.1) or later | cuts a long text at a whole character, and tells whether each text is there |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libcsv doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | gives the larger one of two sizes |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | finds the byte-order mark, and takes the control characters out of a name |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.1) or later | gives the larger one of two sizes |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.1) or later | finds the byte-order mark, and takes the control characters out of a name |
 
 The parser's state machine comes from
 [libstatemachine](https://github.com/adrian-tech-enthusiast/libstatemachine). It is compiled into
@@ -88,12 +90,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the [releases
 page](https://github.com/adrian-tech-enthusiast/libcsv/releases). After the two libraries above,
-these commands install version 5.1.1:
+these commands install version 5.1.2:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v5.1.1
+   VERSION=v5.1.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libcsv/releases/download/$VERSION/libcsv.so.5 -o /usr/local/lib/libcsv.so.5
    sudo ln -sf libcsv.so.5 /usr/local/lib/libcsv.so
    for header in csv csv_format csv_reader csv_record csv_status_codes csv_table csv_writer; do
@@ -291,8 +293,8 @@ csv_record_destroy(&point);
 ```
 
 It gives `CSV_WRONG_FORM` when the text is wrong or holds more than one record, and `CSV_NO_MEMORY`
-when there is no memory left. `csv_record_destroy()` sets your pointer to `NULL`, so nobody uses the
-record by mistake.
+when there is not enough memory. `csv_record_destroy()` sets your pointer to `NULL`, so nobody uses
+the record by mistake.
 
 ### Example: write a table
 
